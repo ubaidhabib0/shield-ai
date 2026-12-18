@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -40,6 +41,25 @@ Uri apiUri(String input, String path, {bool httpsOnly = false}) {
   return origin.replace(path: path, query: null, fragment: null);
 }
 
+const devGuardOrigin = 'https://devguard-ai-backend-ylat.onrender.com';
+
+class DevGuardSession {
+  const DevGuardSession(this.token, this.expiresAt);
+  final String token;
+  final DateTime expiresAt;
+  factory DevGuardSession.fromJson(Map<String,dynamic> data, DateTime now) {
+    final token = data['access_token'];
+    final seconds = data['expires_in'];
+    if (token is! String || token.length > 4096 ||
+        !RegExp(r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$').hasMatch(token) ||
+        data['token_type'] != 'bearer' || seconds is! int || seconds < 1 || seconds > 900) {
+      throw const FormatException('Invalid DevGuard session response.');
+    }
+    return DevGuardSession(token, now.add(Duration(seconds: seconds)));
+  }
+  bool expired(DateTime now) => !now.isBefore(expiresAt);
+}
+
 class ShieldTools extends StatefulWidget {
   const ShieldTools({super.key, required this.endpoint, required this.onUrl});
   final TextEditingController endpoint;
@@ -49,7 +69,9 @@ class ShieldTools extends StatefulWidget {
 }
 class _ShieldToolsState extends State<ShieldTools> {
   final message = TextEditingController(), username = TextEditingController(), password = TextEditingController();
-  final devOrigin = TextEditingController(), devToken = TextEditingController(), devUrl = TextEditingController();
+  final devEmail = TextEditingController(), devPassword = TextEditingController(), devUrl = TextEditingController();
+  DevGuardSession? devSession;
+  Timer? devExpiry;
   RiskReport? report;
   String? guidance;
   String? token;
@@ -63,7 +85,8 @@ class _ShieldToolsState extends State<ShieldTools> {
 
   @override
   void dispose() {
-    for (final c in [message,username,password,devOrigin,devToken,devUrl]) { c.dispose(); }
+    devExpiry?.cancel();
+    for (final c in [message,username,password,devEmail,devPassword,devUrl]) { c.dispose(); }
     super.dispose();
   }
 
@@ -103,6 +126,7 @@ class _ShieldToolsState extends State<ShieldTools> {
     final origin=widget.endpoint.text.trim();
     apiUri(origin,'/api/v1/auth/login',httpsOnly: !kDebugMode);
     final data={'username':username.text.trim(),'password':password.text};
+    password.clear();
     if (register) await request(origin,'/api/v1/auth/register',data:data,httpsOnly: !kDebugMode);
     final response=await request(origin,'/api/v1/auth/login',data:data,httpsOnly: !kDebugMode);
     if (!mounted) return;
@@ -163,22 +187,66 @@ class _ShieldToolsState extends State<ShieldTools> {
       setState(()=>feedback='The QR code did not contain an HTTP(S) URL. Nothing was opened.');
     }
   }
+  Future<void> connectDevGuard() async {
+    if (devBusy) return;
+    final email = devEmail.text.trim(), secret = devPassword.text;
+    if (email.isEmpty || secret.isEmpty) {
+      setState(()=>devFeedback='Enter your DevGuard email and password.');
+      return;
+    }
+    setState(() {devBusy=true;devFeedback=null;});
+    devPassword.clear();
+    try {
+      final response = await request(devGuardOrigin,'/api/v1/auth/shield/login',
+        data:{'email':email,'password':secret},httpsOnly:true);
+      final session = DevGuardSession.fromJson(response, DateTime.now());
+      if (!mounted) return;
+      devEmail.clear();
+      devExpiry?.cancel();
+      setState(() {devSession=session;devFeedback='Connected for up to 15 minutes.';});
+      devExpiry=Timer(session.expiresAt.difference(DateTime.now()), () {
+        if (mounted && identical(devSession,session)) disconnectDevGuard(expired:true);
+      });
+    } catch (e) {
+      if (mounted) setState(()=>devFeedback=e is FormatException ? e.message : 'DevGuard sign-in failed. Try again when the service is ready.');
+    } finally {
+      if (mounted) setState(()=>devBusy=false);
+    }
+  }
+
+  void disconnectDevGuard({bool expired=false}) {
+    devExpiry?.cancel();
+    devPassword.clear();
+    setState(() {
+      devSession=null;
+      devUrl.clear();
+      reputation=false;
+      devFeedback=expired?'DevGuard session expired. Sign in again.':'Disconnected on this device.';
+    });
+  }
+
   Future<void> devGuard() async {
     if (devBusy) return;
     setState(() {devBusy=true;devFeedback='Submitting assessment…';});
     try {
-      final origin=devOrigin.text.trim();
-      final token=devToken.text.trim();
-      if (token.isEmpty) throw const FormatException('Supply a DevGuard bearer token.');
+      final session=devSession;
+      if (session==null || session.expired(DateTime.now())) {
+        disconnectDevGuard(expired:true);
+        return;
+      }
+      final token=session.token;
       final scanned=scanUrl(devUrl.text);
-      final submit=await request(origin,'/api/v1/assessments/phishing',data:{'url':scanned.url,'reputation':reputation},bearer:token,httpsOnly:true);
+      if (Uri.parse(scanned.url).userInfo.isNotEmpty) {
+        throw const FormatException('Remove embedded credentials before sending a URL to DevGuard.');
+      }
+      final submit=await request(devGuardOrigin,'/api/v1/assessments/phishing',data:{'url':scanned.url,'reputation':reputation},bearer:token,httpsOnly:true);
       final id=submit['id'].toString();
       if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(id)) throw const FormatException('Unexpected assessment ID.');
       for(var i=0;i<10;i++){
-        if (!mounted) return;
+        if (!mounted || !identical(devSession,session)) return;
         if (i>0) await Future<void>.delayed(const Duration(seconds:2));
-        final review=await request(origin,'/api/v1/assessments/$id',method:'GET',bearer:token,httpsOnly:true);
-        if (!mounted) return;
+        final review=await request(devGuardOrigin,'/api/v1/assessments/$id',method:'GET',bearer:token,httpsOnly:true);
+        if (!mounted || !identical(devSession,session)) return;
         final state=review['status'];
         setState(()=>devFeedback='Assessment $id\nStatus: $state');
         if (state=='completed') {
@@ -189,7 +257,13 @@ class _ShieldToolsState extends State<ShieldTools> {
         if (state=='failed') break;
         if(i==9) setState(()=>devFeedback='Assessment $id is still queued. Review it in DevGuard AI.');
       }
-    } catch (e) { if (mounted) setState(()=>devFeedback=e is FormatException ? e.message : 'DevGuard connection failed. Verify server URL, CORS and token.'); }
+    } catch (e) {
+      if (mounted && e is FormatException && e.message == 'Service returned HTTP 401.') {
+        disconnectDevGuard(expired:true);
+      } else if (mounted && devSession!=null) {
+        setState(()=>devFeedback=e is FormatException ? e.message : 'DevGuard connection failed. Check the service and try again.');
+      }
+    }
     finally { if (mounted) setState(()=>devBusy=false); }
   }
 
@@ -233,14 +307,22 @@ class _ShieldToolsState extends State<ShieldTools> {
       ],
       if(feedback!=null) Text(feedback!),
     ]),
-    section('DevGuard AI connection','Optional: sends the URL and bearer token directly to the HTTPS DevGuard server you enter. Use a trusted service you control. Native apps are recommended; web requests require server CORS support.',[
-      TextField(controller:devOrigin,decoration:const InputDecoration(labelText:'DevGuard backend HTTPS origin')),
-      TextField(controller:devToken,obscureText:true,decoration:const InputDecoration(labelText:'DevGuard bearer token')),
-      TextField(controller:devUrl,keyboardType:TextInputType.url,decoration:const InputDecoration(labelText:'URL to assess')),
-      SwitchListTile(contentPadding:EdgeInsets.zero,value:reputation,onChanged:(v)=>setState(()=>reputation=v),title:const Text('Request third-party reputation lookup (optional)')),
-      FilledButton(onPressed:devBusy?null:devGuard,child:Text(devBusy?'Checking…':'Submit assessment')),
+    section('DevGuard AI connection','Sign in directly to the official UBIX DevGuard backend. Your password and 15-minute assessment token are never saved. Shield and DevGuard accounts remain separate.',[
+      if(devSession==null)...[
+        TextField(controller:devEmail,keyboardType:TextInputType.emailAddress,autocorrect:false,decoration:const InputDecoration(labelText:'DevGuard email')),
+        TextField(controller:devPassword,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'DevGuard password')),
+        FilledButton(onPressed:devBusy?null:connectDevGuard,child:Text(devBusy?'Connecting…':'Connect DevGuard account')),
+      ] else ...[
+        const Text('Connected • limited phishing assessment access'),
+        TextField(controller:devUrl,keyboardType:TextInputType.url,autocorrect:false,decoration:const InputDecoration(labelText:'URL to assess')),
+        const Text('The URL is sent to DevGuard. Remove private query values and personal information before submitting.'),
+        SwitchListTile(contentPadding:EdgeInsets.zero,value:reputation,onChanged:devBusy?null:(v)=>setState(()=>reputation=v),title:const Text('Request third-party reputation lookup (optional)')),
+        FilledButton(onPressed:devBusy?null:devGuard,child:Text(devBusy?'Checking…':'Submit assessment')),
+        OutlinedButton(onPressed:devBusy?null:()=>disconnectDevGuard(),child:const Text('Disconnect this device')),
+        const Text('Disconnect clears the local token. DevGuard expires it within 15 minutes; signing out from DevGuard revokes account sessions.'),
+      ],
       if(devFeedback!=null) SelectableText(devFeedback!),
-      if(devFeedback!=null) TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:devFeedback!)),child:const Text('Copy assessment')),
+      if(devFeedback!=null && devSession!=null) TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:devFeedback!)),child:const Text('Copy result')),
     ]),
   ]);
 }

@@ -7,6 +7,11 @@ class ApiTests(unittest.TestCase):
         self.client = TestClient(app)
     def test_health(self):
         self.assertEqual(self.client.get("/health").json()["status"], "ok")
+    def test_security_headers(self):
+        r=self.client.get("/health")
+        self.assertEqual(r.headers["cache-control"],"no-store")
+        self.assertEqual(r.headers["x-content-type-options"],"nosniff")
+        self.assertEqual(r.headers["x-frame-options"],"DENY")
     def test_plain(self):
         result = self.client.post("/api/v1/scan", json={"url":"https://example.org"})
         self.assertEqual(result.status_code, 200)

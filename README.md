@@ -1,17 +1,17 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.2.0. CI has successfully built all six target platforms; physical-device/camera tests, production signing and external AI-provider tests remain pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
+> Development release 0.2.0. CI has successfully built all six target platforms; physical-device/camera tests, production signing and new security revision validation remains pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
 - On-device, offline URL and message screening; never automatically opens a scanned destination.
 - QR link decoding on supported platforms (Android, iOS, macOS, web); paste fallback on Windows/Linux.
-- Opt-in local history of up to 50 URL reports, with deletion.
+- Opt-in local history of up to 50 URL reports, limited to origin and risk metadata, with deletion.
 - FastAPI JSON API with bounded request bodies, rate limits, scrypt password hashes, eight-hour opaque revocable bearer sessions, and isolated account history.
 - Optional PostgreSQL storage and Redis shared rate limits; local SQLite development mode.
 - Optional AI explanations receive only type, score, and signal count; no URL/message text. No model provider is configured by default.
-- Optional DevGuard AI integration uses its documented authenticated phishing submission and result polling endpoints. Requires a trusted HTTPS backend and a user-supplied bearer token. Reputation lookup is off by default; enable only with consent. Does not create or modify DevGuard accounts or deployments.
+- Optional DevGuard AI integration uses its documented authenticated phishing submission and result polling endpoints. Sign in with an existing DevGuard account; a scoped 15-minute memory-only token replaces manual token entry. Reputation lookup is off by default; enable only with consent. This is not OAuth single sign-on.
 - CI for Flutter web, Android, Windows, macOS, unsigned iOS and Linux; backend tests including optional PostgreSQL and Redis integration tests. Build verification passed for all six targets; physical-device validation is still pending.
 
 ## Local setup
@@ -45,13 +45,13 @@ Set the Shield server in app Settings to `http://localhost:8000` for web/desktop
 - [Health endpoint](https://ubix-shield-api-h2b6.onrender.com/health) · [Interactive API documentation](https://ubix-shield-api-h2b6.onrender.com/docs)
 - Render free API and private Redis-compatible cache; dedicated Neon PostgreSQL database.
 - Live smoke test: URL and message scans, local advice, registration/login, authenticated metadata history create/read/clear, logout and rejected revoked token all passed.
-- To connect the installed native app, enter the API base in Settings → Server URL; leave it blank to keep screening on-device. A separately hosted web app requires its exact HTTPS origin to be allowed by the API.
-- The API currently uses rule-based screening and local guidance; no external model provider has been configured. A free Render instance can cold-start, so retry after it wakes if the app falls back to offline screening.
+- To connect the installed native app, enter the API base in Settings → Server URL; leave it blank to keep screening on-device. The hosted web app is https://ubix-shield-web.onrender.com; its exact HTTPS origin is allowed by the API.
+- The hosted API has an optional configured AI-provider integration with fallback to local guidance. The provider receives risk metadata only. A free Render instance can cold-start, so retry after it wakes if the app falls back to offline screening.
 
 ## Deployment
 `compose.yaml` provisions local Docker PostgreSQL, Redis and API containers. Copy `.env.example` to `.env`, choose a strong URL-safe random database password and set `SHIELD_ALLOWED_ORIGINS` to exact trusted web origins, then run `docker compose up --build`. It binds the API to loopback; use a properly configured TLS proxy for external access.
 
-The Render blueprint defines a free web API and a free, private Redis-compatible cache in Singapore. PostgreSQL is provisioned separately; supply a database connection URL through the platform's secret settings. The cache has no disk persistence on the free plan and rate-limit counters may reset after restarts. For a web client, configure its exact HTTPS origin in SHIELD_ALLOWED_ORIGINS. Review plan availability and limits before applying it. Do not provision paid resources without approval. Use a separate least-privilege database, TLS for remote services, restrict proxy trust, and avoid logging credentials or request bodies. Configure exact HTTPS web origins. Optional AI configuration consists of `AI_CHAT_URL` (complete HTTPS OpenAI-compatible chat-completions endpoint), `AI_API_KEY` and `AI_MODEL`; never commit them. DevGuard and AI integrations require real service validation.
+The Render blueprint defines a free web API and a free, private Redis-compatible cache in Singapore. PostgreSQL is provisioned separately; supply a database connection URL through the platform's secret settings. The cache has no disk persistence on the free plan and rate-limit counters may reset after restarts. For a web client, configure its exact HTTPS origin in SHIELD_ALLOWED_ORIGINS. Review plan availability and limits before applying it. Do not provision paid resources without approval. Use a separate least-privilege database, TLS for remote services, restrict proxy trust, and avoid logging credentials or request bodies. Configure exact HTTPS web origins. Optional AI configuration consists of `AI_CHAT_URL` (complete HTTPS OpenAI-compatible chat-completions endpoint), `AI_API_KEY` and `AI_MODEL`; never commit them. Changes to DevGuard and AI integrations require repeat service validation.
 
 ### API
 - GET /health

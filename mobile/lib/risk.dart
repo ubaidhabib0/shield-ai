@@ -7,6 +7,13 @@ class RiskReport {
   const RiskReport(this.url, this.score, this.signals, this.timestamp,
       {this.engine = 'On-device rules'});
   String get level => score >= 60 ? 'High concern' : score >= 30 ? 'Caution' : 'Few signals';
+  RiskReport forHistory() {
+    final uri=Uri.tryParse(url);
+    final safe=uri!=null && uri.host.isNotEmpty && ['http','https'].contains(uri.scheme)
+        ? Uri(scheme:uri.scheme,host:uri.host,port:uri.hasPort?uri.port:null).toString()
+        : 'URL redacted';
+    return RiskReport(safe,score,signals,timestamp,engine:engine);
+  }
   Map<String, dynamic> toJson() => {
     'url': url, 'score': score, 'signals': signals,
     'timestamp': timestamp.toUtc().toIso8601String(), 'engine': engine,

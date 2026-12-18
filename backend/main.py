@@ -50,6 +50,17 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 
+@app.middleware("http")
+async def response_security(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if os.getenv("SHIELD_ENV") == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
+
 class ScanRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 

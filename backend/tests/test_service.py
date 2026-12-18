@@ -60,6 +60,19 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(r.status_code,200)
                 self.assertEqual(r.json()["engine"],"local guidance (AI unavailable)")
                 self.assertTrue(r.json()["text"].endswith("."))
+    def test_ai_shared_budget_falls_back(self):
+        with patch.dict(os.environ,{"AI_CHAT_URL":"https://ai.example.com","AI_API_KEY":"test-key","AI_MODEL":"test-model"}), patch("httpx.post") as post:
+            original=service.limit
+            def limit(request,scope="scan",count=30,**kwargs):
+                if kwargs.get("shared"):
+                    from fastapi import HTTPException
+                    raise HTTPException(429,"budget")
+                return original(request,scope,count,**kwargs)
+            with patch("service.limit",side_effect=limit):
+                r=self.client.post("/api/v1/explain",json={"kind":"message","score":45,"signal_count":2})
+            self.assertEqual(r.status_code,200)
+            self.assertEqual(r.json()["engine"],"local guidance (AI temporarily unavailable)")
+            post.assert_not_called()
     def test_rate_limit(self):
         data={"username":"fake-user","password":"a long test password"}
         for _ in range(8): self.assertEqual(self.client.post("/api/v1/auth/login",json=data).status_code,401)

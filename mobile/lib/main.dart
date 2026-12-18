@@ -57,10 +57,11 @@ class _ShieldHomeState extends State<ShieldHome> {
     setState(() {
       prefs = p;
       saveHistory = p.getBool('saveHistory') ?? false;
-      for (final row in p.getStringList('history') ?? <String>[]) {
-        try { history.add(RiskReport.fromJson(jsonDecode(row) as Map<String, dynamic>)); } catch (_) {}
+      for (final row in saveHistory ? (p.getStringList('history') ?? <String>[]) : <String>[]) {
+        try { history.add(RiskReport.fromJson(jsonDecode(row) as Map<String, dynamic>).forHistory()); } catch (_) {}
       }
     });
+    await persist();
   }
   Future<void> persist() async {
     await prefs?.setBool('saveHistory', saveHistory);
@@ -76,24 +77,29 @@ class _ShieldHomeState extends State<ShieldHome> {
     final server = endpoint.text.trim();
     if (server.isNotEmpty) {
       try {
-        final base = Uri.parse(server);
-        if (base.host.isEmpty || !(base.scheme == 'https' ||
-          (base.scheme == 'http' && ['localhost', '127.0.0.1', '10.0.2.2'].contains(base.host)))) {
-          throw const FormatException('Use HTTPS or a local development server.');
+        final uri=apiUri(server,'/api/v1/scan');
+        final scanned=Uri.parse(report.url);
+        if (scanned.userInfo.isNotEmpty || scanned.hasQuery || scanned.hasFragment) {
+          throw const FormatException('Sensitive URL fields are not sent to the server.');
         }
-        final uri = base.replace(path: '/api/v1/scan', query: null, fragment: null);
-        final response = await http.post(uri, headers: {'Content-Type':'application/json'},
-          body: jsonEncode({'url': report.url})).timeout(const Duration(seconds: 8));
+        final client=http.Client();
+        late http.Response response;
+        try {
+          final request=http.Request('POST',uri)..followRedirects=false
+            ..headers['Content-Type']='application/json'
+            ..body=jsonEncode({'url':report.url});
+          response=await http.Response.fromStream(await client.send(request).timeout(const Duration(seconds:8))).timeout(const Duration(seconds:8));
+        } finally { client.close(); }
         if (response.statusCode != 200) throw Exception('API unavailable');
         report = RiskReport.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       } catch (_) {
-        if (mounted) setState(() => status = 'Server unavailable or invalid. Used on-device rules instead.');
+        if (mounted) setState(() => status = 'Server unavailable, invalid, or URL has private fields. Used on-device rules instead.');
       }
     }
     if (!mounted) return;
     setState(() {
       result = report; busy = false;
-      if (saveHistory) { history.insert(0, report); if (history.length > 50) history.removeLast(); }
+      if (saveHistory) { history.insert(0, report.forHistory()); if (history.length > 50) history.removeLast(); }
     });
     await persist();
   }
@@ -194,7 +200,7 @@ class _ShieldHomeState extends State<ShieldHome> {
     sectionTitle('Settings', 'Control privacy and optional server integration.'),
     panel(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SwitchListTile(contentPadding: EdgeInsets.zero, value: saveHistory, title: const Text('Save scan history locally'),
-        subtitle: const Text('URLs can contain private information. Turn off to clear and stop storing scans.'),
+        subtitle: const Text('Only URL origins and risk metadata are stored. Turn off to clear and stop storing scans.'),
         onChanged: (value) async { if (!value) {
           final approved = await confirmClear('Disable and clear history?'); if (approved != true) return;
         }
@@ -209,6 +215,7 @@ class _ShieldHomeState extends State<ShieldHome> {
       const Text('Optional API server', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10), const Text('Leave blank for private local scans. Entering a server sends scanned URLs to that server when you analyze a link.', style: TextStyle(color: muted)),
       const SizedBox(height: 14),
+      OutlinedButton(onPressed:()=>setState(()=>endpoint.text='https://ubix-shield-api-h2b6.onrender.com'),child:const Text('Use official UBIX server (opt in)')),
       TextField(controller: endpoint, autocorrect: false, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Server URL', hintText: 'https://your-api.example')),
     ])),
     const Text('UBIX Shield AI • Version 0.2.0', style: TextStyle(color: muted)),

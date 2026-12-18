@@ -1,6 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ubix_shield_ai/risk.dart';
 void main() {
+  test('saved history strips credentials, path, query and fragment', () {
+    final r=scanUrl('https://user:secret@example.org/private?token=secret#fragment');
+    expect(r.forHistory().url,'https://example.org');
+    expect(r.forHistory().score,r.score);
+  });
   test('ordinary URL has few signals, not a safety verdict', () {
     expect(scanUrl('https://example.org').score, 0);
     expect(scanUrl('https://example.org').level, 'Few signals');

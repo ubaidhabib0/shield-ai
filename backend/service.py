@@ -19,27 +19,27 @@ def store():
         if _store is None: _store=Store()
         return _store
 
-def limit(request:Request, scope="scan", count=30):
-    key=f"{scope}:{request.client.host if request.client else 'unknown'}"
+def limit(request:Request, scope="scan", count=30, *, seconds=60, shared=False):
+    key=f"{scope}:{'global' if shared else (request.client.host if request.client else 'unknown')}"
     redis_url=os.getenv("REDIS_URL")
     if redis_url:
         import redis
         client=redis.Redis.from_url(redis_url,socket_connect_timeout=2,socket_timeout=2)
         try:
-            script="local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n"
-            hits=client.eval(script,1,"shield:"+key)
+            script="local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n"
+            hits=client.eval(script,1,"shield:"+key,seconds)
         except redis.RedisError:
             raise HTTPException(503,"Rate limit service unavailable.") from None
     else:
         if os.getenv("SHIELD_ENV")=="production": raise HTTPException(503,"Shared limiter not configured.")
-        now=int(time.monotonic())//60
+        now=int(time.monotonic())//seconds
         with _lock:
             bucket,hits=_windows.get(key,(now,0))
             hits=hits+1 if bucket==now else 1
             _windows[key]=(now,hits)
             _windows.move_to_end(key)
             if len(_windows)>2048: _windows.popitem(last=False)
-    if hits>count: raise HTTPException(429,"Too many requests. Try again in a minute.")
+    if hits>count: raise HTTPException(429,"Too many requests. Try again later.")
 
 def token_from(request:Request):
     auth=request.headers.get("authorization","")
@@ -47,6 +47,7 @@ def token_from(request:Request):
         raise HTTPException(401,"A valid account session is required.")
     return auth[7:]
 def current_user(request:Request):
+    limit(request,"session_check",60)
     uid=store().session(token_from(request))
     if uid is None: raise HTTPException(401,"Session expired or revoked.")
     return uid
@@ -111,6 +112,11 @@ def explain(data:Explain,request:Request):
         return fallback
     if not endpoint.startswith("https://"):
         raise HTTPException(503,"AI endpoint must use HTTPS.")
+    # Shared rolling budget protects the free provider against distributed quota abuse.
+    try:
+        limit(request,"ai_shared_day",40,seconds=86400,shared=True)
+    except HTTPException:
+        return {**fallback,"engine":"local guidance (AI temporarily unavailable)"}
     import httpx
     try:
         response=httpx.post(endpoint,headers={"Authorization":"Bearer "+key},

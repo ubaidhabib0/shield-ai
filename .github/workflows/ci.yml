@@ -37,6 +37,8 @@ jobs:
           SHIELD_TEST_POSTGRES: postgresql://shield:ci-test-password@localhost:5432/shield
           SHIELD_TEST_REDIS: redis://localhost:6379/0
       - run: pip check
+      - name: Audit Python runtime dependencies
+        run: pip install pip-audit && pip-audit --strict -r backend/requirements.txt
   flutter:
     strategy:
       fail-fast: false
@@ -60,6 +62,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
