@@ -1,7 +1,7 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.3.3 is undergoing CI validation. The previous 0.3.1 release has verified binaries. CI has successfully built all six target platforms; physical-device/camera tests, production signing and new security revision validation remains pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
+> Development release 0.3.3 (build 6) has compiled and published development artifacts for all six targets in [CI run #15](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456) (source commit `d8d1e26`). macOS native smoke testing passed; iOS simulator testing timed out after compilation on attempt 1 and was being retried at the time of this review. The iOS release build is unsigned and not installable. Physical-device/camera tests and production signing remain pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
@@ -66,13 +66,13 @@ No blanket guarantee of safety or detection accuracy. No verified reputation ser
 
 ## Build artifacts
 
-Previous verified development artifacts for v0.3.1 (signing and physical-device testing remain pending):
+Development artifacts for v0.3.3 (build 6), from CI run #15. GitHub reports SHA-256 digests; archive contents have not been independently downloaded and rehashed during this review.
 
-- [Android development-signed APK and SHA-256](https://github.com/ubaidhabib0/shield-ai/actions/runs/50357918785/artifacts/17254621639)
-- [Windows x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252514700)
-- [Linux x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252469472)
-- [Web](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252287892)
-- [macOS development application](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252104856)
-- [iOS unsigned device build (not installable)](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252134827)
+- [Android development-signed APK and SHA-256](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17267573195)
+- [Windows x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17267592365)
+- [Linux x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17267347903)
+- [Web](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17265799925)
+- [macOS development application](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17268936626)
+- [iOS unsigned device build (not installable)](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17271991283)
 
-All six platforms passed compilation on the application source revision; Android was subsequently rebuilt after a CI-only fix. GitHub Actions artifacts expire according to retention. See [Apple release checklist](APPLE_RELEASE.md) for signing, personal-device testing, and distribution requirements. Desktop binaries are not production-signed; macOS is not notarized. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md).
+All six builds completed on the same application source revision. Android, Windows, Linux, web and macOS CI jobs passed; the iOS native test remains a separate open validation gate. The original backend run passed 25 tests and its strict Python dependency audit. A subsequent backend patch redacts validation error inputs; [patch CI](https://github.com/ubaidhabib0/shield-ai/actions/runs/50401185410) passed, and [regression-test CI](https://github.com/ubaidhabib0/shield-ai/actions/runs/50401414858) was queued at review. Deployment of that patch is not yet verified. GitHub Actions artifacts expire according to retention. See [Apple release checklist](APPLE_RELEASE.md) for signing, personal-device testing, and distribution requirements. Desktop binaries are not production-signed; macOS is not notarized. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md).
