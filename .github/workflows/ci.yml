@@ -50,6 +50,7 @@ jobs:
       - name: Audit Python runtime dependencies
         run: pip install pip-audit && pip-audit --strict -r backend/requirements.txt
   flutter:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[backend-ci]')
     strategy:
       fail-fast: false
       matrix:

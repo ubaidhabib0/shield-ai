@@ -137,7 +137,14 @@ class ServiceTests(unittest.TestCase):
             post.assert_not_called()
     def test_rate_limit(self):
         data={"username":"fake-user","password":"a long test password"}
-        for _ in range(8): self.assertEqual(self.client.post("/api/v1/auth/login",json=data).status_code,401)
-        self.assertEqual(self.client.post("/api/v1/auth/login",json=data).status_code,429)
+        # Use the service's own clock; do not freeze the event loop's clock.
+        # Otherwise slow password hashing can cross the minute boundary.
+        with patch("service.time") as clock:
+            clock.monotonic.return_value=120.0
+            for _ in range(8):
+                self.assertEqual(self.client.post("/api/v1/auth/login",json=data).status_code,401)
+            self.assertEqual(self.client.post("/api/v1/auth/login",json=data).status_code,429)
+            clock.monotonic.return_value=180.0
+            self.assertEqual(self.client.post("/api/v1/auth/login",json=data).status_code,401)
 
 if __name__=="__main__": unittest.main()
