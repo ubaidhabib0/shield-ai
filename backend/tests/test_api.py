@@ -41,3 +41,20 @@ class ApiTests(unittest.TestCase):
         result = self.client.post("/api/v1/scan",json={"url":"http://127.0.0.1:1"})
         self.assertEqual(result.status_code,200)
         self.assertEqual(result.json()["score"],50)
+    def test_validation_errors_redact_sensitive_input(self):
+        cases = [
+            ("/api/v1/auth/login", {"username": "qa_synthetic", "password": "fake7"}, "fake7"),
+            ("/api/v1/auth/login", {"password": "synthetic-password-only"}, "synthetic-password-only"),
+            ("/api/v1/auth/recover", {"username": "qa_synthetic", "password": "synthetic-password", "recovery_code": "fake-recovery"}, "fake-recovery"),
+            ("/api/v1/scan", {"url": {"value": "synthetic-sensitive-url"}}, "synthetic-sensitive-url"),
+            ("/api/v1/messages/scan", {"text": {"value": "synthetic-message"}}, "synthetic-message"),
+        ]
+        for endpoint, payload, marker in cases:
+            with self.subTest(endpoint=endpoint):
+                result = self.client.post(endpoint, json=payload)
+                self.assertEqual(result.status_code, 422)
+                self.assertNotIn(marker, result.text)
+                self.assertEqual(result.headers["cache-control"], "no-store")
+                self.assertTrue(result.json()["detail"])
+                for error in result.json()["detail"]:
+                    self.assertEqual(set(error), {"type", "loc", "msg"})
