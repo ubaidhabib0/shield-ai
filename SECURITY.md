@@ -12,14 +12,16 @@ Review date: 2026-12-18. This is a first-party source review and regression hard
 - Password hashes are versioned; new registrations use scrypt N=32768, r=8, p=3 with at most four concurrent derivations per process; existing hashes upgrade at successful login. No forced password reset. Older backend revisions cannot read v2 hashes; roll back only to a compatible build.
 - Password-confirmed account deletion removes the account, active sessions and stored server metadata by cascading foreign keys. Local sign-out clears the client immediately, including on a network failure.
 
+- Optional recovery codes use 256 bits of randomness, are stored as SHA-256 digests, rotate on issuance, expire after one year, and are atomically consumed on successful reset. Password recovery revokes all Shield sessions; create and privately keep a code before losing access. No email identity or MFA is implied.
+
 ## Verified evidence (2026-12-18)
 - [Seven successful CI jobs](https://github.com/ubaidhabib0/shield-ai/actions/runs/50321754368): backend and all six Flutter targets; PostgreSQL and Redis integration tests; pip-audit found no known Python runtime vulnerabilities in this run.
 - A synthetic DevGuard account received a scoped 900-second bearer without a cookie; trusted-origin preflight passed, foreign-origin preflight failed, general account and assessment listing access returned 403, phishing submission returned 202. After a subsequent redeploy, the production synthetic assessment returned 200 with completed status, Shield health and scans returned 200, and the AI explanation returned 200.
 - A weekly Python dependency audit is configured; it checks known advisories, not every vulnerability. Desktop and unsigned iOS artifact packaging is configured for subsequent CI builds.
 
 ## Release gates still to verify
-- Free-tier APIs may spin down; confirm availability after idle shutdown. Latest password migration/deletion changes and new packaging must pass CI and live smoke tests.
-- Independent security review, secret rotation procedure, server token revocation for disconnect, MFA/account recovery, production backup retention and independent privacy review.
+- Free-tier APIs may spin down; confirm availability after idle shutdown. v0.3.0 passed 24/24 backend tests including PostgreSQL/Redis and no known Python vulnerabilities; live synthetic deletion revoked both sessions and blocked subsequent login. v0.3.1 recovery and packaging require final CI and live verification.
+- Independent security review, secret rotation procedure, server token revocation for disconnect, MFA, email-based recovery, production backup retention and independent privacy review.
 - Physical phone/tablet/desktop testing (including camera permissions and accessibility); native production signing, store developer accounts and review.
 - Detection performance needs a representative labeled evaluation set. Heuristic labels are not guaranteed safety or verified phishing verdicts.
 

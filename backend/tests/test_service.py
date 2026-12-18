@@ -48,13 +48,16 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/v1/history",headers=a,json={"kind":"url","score":30,"signal_count":2}).status_code,201)
         self.assertEqual(self.client.post("/api/v1/auth/delete-account",json={"password":correct["password"]}).status_code,401)
         self.assertEqual(self.client.post("/api/v1/auth/delete-account",headers=a,json={"password":"wrong password long"}).status_code,401)
+        code=self.client.post("/api/v1/auth/recovery-code",headers=a,json={"password":correct["password"]}).json()["recovery_code"]
         self.assertEqual(self.client.post("/api/v1/auth/delete-account",headers=a,json={"password":correct["password"]}).status_code,200)
+        self.assertEqual(self.client.post("/api/v1/auth/recover",json={**correct,"recovery_code":code}).status_code,401)
         self.assertEqual(self.client.get("/api/v1/history",headers=a).status_code,401)
         self.assertEqual(self.client.get("/api/v1/history",headers={"Authorization":"Bearer "+second}).status_code,401)
         self.assertEqual(self.client.get("/api/v1/history",headers=b).status_code,200)
         self.assertEqual(self.client.post("/api/v1/auth/login",json=correct).status_code,401)
         with service.store().connect() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM shield_events").fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM shield_recovery").fetchone()[0],0)
 
     def test_upgrade_legacy_hash(self):
         import hashlib
@@ -68,6 +71,36 @@ class ServiceTests(unittest.TestCase):
             row=db.execute("SELECT password_hash FROM shield_accounts WHERE id=?",("legacy-id",)).fetchone()
         self.assertTrue(row[0].startswith("scrypt-v2:"))
         self.assertEqual(self.client.post("/api/v1/auth/login",json={"username":"legacy","password":password}).status_code,200)
+
+    def test_recovery_rotation_reset_expiry_and_isolation(self):
+        a=self.account("alice")
+        b=self.account("bobby")
+        password="a long test password"
+        endpoint="/api/v1/auth/recovery-code"
+        reset="/api/v1/auth/recover"
+        payload={"username":"alice","password":"a new strong password"}
+        self.assertEqual(self.client.post(endpoint,json={"password":password}).status_code,401)
+        self.assertEqual(self.client.post(endpoint,headers=a,json={"password":"a wrong password"}).status_code,401)
+        first=self.client.post(endpoint,headers=a,json={"password":password}).json()["recovery_code"]
+        second=self.client.post(endpoint,headers=a,json={"password":password}).json()["recovery_code"]
+        self.assertNotEqual(first,second)
+        with service.store().connect() as db:
+            digest=db.execute("SELECT digest FROM shield_recovery").fetchone()[0]
+        self.assertNotEqual(digest,second)
+        self.assertEqual(self.client.post(reset,json={**payload,"recovery_code":first}).status_code,401)
+        self.assertEqual(self.client.post(reset,json={**payload,"username":"bobby","recovery_code":second}).status_code,401)
+        with service.store().connect() as db:
+            db.execute("UPDATE shield_recovery SET expires=0")
+        self.assertEqual(self.client.post(reset,json={**payload,"recovery_code":second}).status_code,401)
+        third=self.client.post(endpoint,headers=a,json={"password":password}).json()["recovery_code"]
+        self.assertEqual(self.client.post(reset,json={**payload,"recovery_code":third}).status_code,200)
+        self.assertEqual(self.client.post(reset,json={**payload,"recovery_code":third}).status_code,401)
+        self.assertEqual(self.client.get("/api/v1/history",headers=a).status_code,401)
+        self.assertEqual(self.client.get("/api/v1/history",headers=b).status_code,200)
+        self.assertEqual(self.client.post("/api/v1/auth/login",json={"username":"alice","password":password}).status_code,401)
+        self.assertEqual(self.client.post("/api/v1/auth/login",json=payload).status_code,200)
+        with service.store().connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM shield_recovery").fetchone()[0],0)
 
     def test_requires_auth(self):
         self.assertEqual(self.client.get("/api/v1/history").status_code,401)

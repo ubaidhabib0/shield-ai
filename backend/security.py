@@ -43,6 +43,7 @@ SCHEMA = [
     "CREATE TABLE IF NOT EXISTS shield_sessions (digest TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES shield_accounts(id) ON DELETE CASCADE, expires BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS shield_events (id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES shield_accounts(id) ON DELETE CASCADE, created BIGINT NOT NULL, kind TEXT NOT NULL, score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100), signal_count INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS shield_events_account_created ON shield_events(account_id, created)",
+    "CREATE TABLE IF NOT EXISTS shield_recovery (account_id TEXT PRIMARY KEY REFERENCES shield_accounts(id) ON DELETE CASCADE, digest TEXT NOT NULL, expires BIGINT NOT NULL)",
 ]
 
 class Store:
@@ -122,6 +123,49 @@ class Store:
             # Sessions and event rows are removed by the existing ON DELETE CASCADE.
             result = db.execute("DELETE FROM shield_accounts WHERE id=? AND password_hash=?", (uid,row[0]))
             return result.rowcount == 1
+
+    def issue_recovery(self, uid, password):
+        with self.connect() as db:
+            row = db.execute("SELECT password_hash FROM shield_accounts WHERE id=?", (uid,)).fetchone()
+        valid, _ = verify_password(password, row[0] if row else None)
+        if not row or not valid:
+            return None
+        code = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        expires = int(time.time()) + 365 * 86400
+        with self.connect() as db:
+            if not self.postgres:
+                db.execute("UPDATE shield_accounts SET username=username WHERE id=?", (uid,))
+            current = db.execute("SELECT password_hash FROM shield_accounts WHERE id=?" + (" FOR UPDATE" if self.postgres else ""), (uid,)).fetchone()
+            if not current or current[0] != row[0]:
+                return None
+            db.execute("INSERT INTO shield_recovery(account_id,digest,expires) VALUES(?,?,?) ON CONFLICT(account_id) DO UPDATE SET digest=excluded.digest,expires=excluded.expires", (uid,digest,expires))
+        return code, expires
+
+    def recover(self, username, code, new_password):
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        with self.connect() as db:
+            row = db.execute("SELECT a.id,r.digest,r.expires FROM shield_accounts a JOIN shield_recovery r ON r.account_id=a.id WHERE a.username=?", (username,)).fetchone()
+        # A recovery code has 256 bits of randomness. Never run a password
+        # derivation for invalid recovery codes, including nonexistent accounts.
+        if not row or not hmac.compare_digest(digest,row[1]) or row[2] <= int(time.time()):
+            hmac.compare_digest(digest,"0"*64)
+            return False
+        encoded = password_hash(new_password)
+        uid = row[0]
+        with self.connect() as db:
+            if not self.postgres:
+                db.execute("UPDATE shield_accounts SET username=username WHERE id=?", (uid,))
+            account = db.execute("SELECT id FROM shield_accounts WHERE id=?" + (" FOR UPDATE" if self.postgres else ""), (uid,)).fetchone()
+            if not account:
+                return False
+            # Atomically consume the exact code; concurrent replays cannot reset twice.
+            consumed = db.execute("DELETE FROM shield_recovery WHERE account_id=? AND digest=? AND expires>?", (uid,digest,int(time.time())))
+            if consumed.rowcount != 1:
+                return False
+            db.execute("UPDATE shield_accounts SET password_hash=? WHERE id=?", (encoded,uid))
+            db.execute("DELETE FROM shield_sessions WHERE account_id=?", (uid,))
+            return True
 
     def record(self, uid, kind, score, count):
         with self.connect() as db:

@@ -70,6 +70,7 @@ class ShieldTools extends StatefulWidget {
 class _ShieldToolsState extends State<ShieldTools> {
   final message = TextEditingController(), username = TextEditingController(), password = TextEditingController();
   final deletePassword = TextEditingController();
+  final recoveryCode = TextEditingController(), newPassword = TextEditingController();
   final devEmail = TextEditingController(), devPassword = TextEditingController(), devUrl = TextEditingController();
   DevGuardSession? devSession;
   Timer? devExpiry;
@@ -87,7 +88,7 @@ class _ShieldToolsState extends State<ShieldTools> {
   @override
   void dispose() {
     devExpiry?.cancel();
-    for (final c in [message,username,password,deletePassword,devEmail,devPassword,devUrl]) { c.dispose(); }
+    for (final c in [message,username,password,deletePassword,recoveryCode,newPassword,devEmail,devPassword,devUrl]) { c.dispose(); }
     super.dispose();
   }
 
@@ -187,6 +188,52 @@ class _ShieldToolsState extends State<ShieldTools> {
       });
     });
   }
+  Future<void> generateRecoveryCode() async {
+    if (busy || token==null || accountOrigin==null) return;
+    deletePassword.clear();
+    final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('Create a recovery code'),
+      scrollable:true,
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('Save the new code privately. It is shown once, is valid for one year and replaces any previous recovery code. It can reset your Shield password.'),
+        const SizedBox(height:12),
+        TextField(controller:deletePassword,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Current Shield password')),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Generate'))],
+    ));
+    if (!mounted) return;
+    final secret=deletePassword.text;
+    deletePassword.clear();
+    if (yes!=true) return;
+    await perform(() async {
+      final response=await request(accountOrigin!,'/api/v1/auth/recovery-code',data:{'password':secret},bearer:token,httpsOnly:!kDebugMode);
+      if (!mounted) return;
+      final code=response['recovery_code'];
+      if (code is! String || !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(code)) throw const FormatException('Unexpected recovery response.');
+      await showDialog<void>(context:context,barrierDismissible:false,builder:(c)=>AlertDialog(
+        title:const Text('Save this recovery code'),
+        scrollable:true,
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Text('Store it in your password manager or another private place. Do not send it to anyone. This code will not be shown again.'),
+          const SizedBox(height:12), SelectableText(code),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('I have saved it'))],
+      ));
+      if(mounted) setState(()=>feedback='Recovery code created. The previous code is invalid.');
+    });
+  }
+  Future<void> recoverPassword() => perform(() async {
+    final name=username.text.trim(), code=recoveryCode.text.trim(), secret=newPassword.text;
+    recoveryCode.clear();newPassword.clear();password.clear();
+    if(name.isEmpty || !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(code) || secret.length<12) {
+      throw const FormatException('Enter your username, full recovery code and a new password of at least 12 characters.');
+    }
+    final origin=widget.endpoint.text.trim();
+    await request(origin,'/api/v1/auth/recover',
+      data:{'username':name,'recovery_code':code,'password':secret},httpsOnly:!kDebugMode);
+    if(mounted) setState(()=>feedback='Password reset. All old sessions are revoked. Sign in with the new password and generate a new recovery code.');
+  });
   Future<void> clearRemote() async {
     final yes = await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Delete saved account metadata?'),actions:[
       TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),
@@ -337,11 +384,18 @@ class _ShieldToolsState extends State<ShieldTools> {
           FilledButton(onPressed:busy?null:()=>account(false),child:const Text('Sign in')),
           OutlinedButton(onPressed:busy?null:()=>account(true),child:const Text('Register')),
         ]),
+        ExpansionTile(title:const Text('Recover with saved code'),children:[
+          const Text('Enter your username above. A previously generated recovery code is required; email reset is not available.'),
+          TextField(controller:recoveryCode,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Recovery code')),
+          TextField(controller:newPassword,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'New password (12+ characters)')),
+          OutlinedButton(onPressed:busy?null:recoverPassword,child:const Text('Reset password')),
+        ]),
       ] else ...[
         Wrap(spacing:8,children:[
           OutlinedButton(onPressed:busy?null:showHistory,child:const Text('View account history')),
           OutlinedButton(onPressed:busy?null:clearRemote,child:const Text('Clear account history')),
           TextButton(onPressed:busy?null:signOut,child:const Text('Sign out')),
+          TextButton(onPressed:busy?null:generateRecoveryCode,child:const Text('Create recovery code')),
           TextButton(onPressed:busy?null:deleteAccount,child:const Text('Delete Shield account')),
         ]),
         for(final item in remoteHistory) Text('${item['kind']} · ${item['score']}/100 · ${item['signal_count']} signals'),

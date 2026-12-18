@@ -56,6 +56,8 @@ class Credentials(BaseModel):
     password:str=Field(min_length=12,max_length=128)
 class DeleteAccount(BaseModel):
     password:str=Field(min_length=12,max_length=128)
+class RecoverAccount(Credentials):
+    recovery_code:str=Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 class ScanMessage(BaseModel):
     text:str=Field(min_length=1,max_length=4000)
 class Metadata(BaseModel):
@@ -89,6 +91,22 @@ def delete_account(data:DeleteAccount,request:Request,uid:str=Depends(current_us
     if not store().delete_account(uid,data.password):
         raise HTTPException(401,"Password incorrect or account unavailable.")
     return {"status":"deleted"}
+
+@router.post("/auth/recovery-code")
+def recovery_code(data:DeleteAccount,request:Request,uid:str=Depends(current_user)):
+    limit(request,"issue_recovery",5)
+    issued=store().issue_recovery(uid,data.password)
+    if not issued:
+        raise HTTPException(401,"Password incorrect or account unavailable.")
+    code, expires = issued
+    return {"recovery_code":code,"expires_at":expires}
+
+@router.post("/auth/recover")
+def recover(data:RecoverAccount,request:Request):
+    limit(request,"recover",5)
+    if not store().recover(data.username.lower(),data.recovery_code,data.password):
+        raise HTTPException(401,"Invalid or expired recovery code.")
+    return {"status":"password_reset"}
 
 @router.post("/messages/scan")
 def message(data:ScanMessage,request:Request):

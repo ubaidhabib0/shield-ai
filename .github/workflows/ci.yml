@@ -84,6 +84,17 @@ jobs:
           cd mobile
           if [[ "${{ matrix.target }}" == "ios" ]]; then
             flutter build ios --release --no-codesign
+          elif [[ "${{ matrix.target }}" == "apk" ]]; then
+            for attempt in 1 2 3; do
+              if flutter build apk --release 2>&1 | tee "$RUNNER_TEMP/shield-apk-build.log"; then
+                break
+              fi
+              if [[ "$attempt" == 3 ]] || ! grep -Eiq "429|Too Many Requests|Gradle threw an error while downloading artifacts" "$RUNNER_TEMP/shield-apk-build.log"; then
+                exit 1
+              fi
+              echo "Transient dependency download failure; retrying after cooldown."
+              sleep "$((45 * attempt))"
+            done
           else
             flutter build "${{ matrix.target }}" --release
           fi

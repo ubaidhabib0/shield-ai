@@ -8,9 +8,12 @@ URL and message heuristic analysis can run on-device without an account. QR scan
 ## Optional external features
 - If you enable a Shield API server and analyze a URL, the supported URL may be sent to that server. URLs with embedded credentials, query strings or fragments are kept local by the Shield scanner. Do not submit URLs carrying sensitive information in their paths.
 - Optional AI explanations send risk type, score and signal count to the configured AI service via the Shield backend, not raw URL or message content.
-- A Shield account stores username, salted one-way password hash, session-token hash and expiry, and explicitly saved risk metadata (type, time, score and signal count; maximum 100 entries).
+- A Shield account stores username, salted one-way password hash, session-token hash and expiry, optional recovery-code hash and expiry, and explicitly saved risk metadata (type, time, score and signal count; maximum 100 entries).
 - DevGuard is separate. Sign-in sends credentials to the official DevGuard server and keeps its restricted short-lived token in memory. Submitting an assessment sends the URL to DevGuard; optional reputation lookup can share data with its configured provider. Remove private information first. DevGuard's separate data practices apply.
 - Hosting and infrastructure providers may process network metadata and operational logs; provider log and backup retention is not independently verified. The application does not guarantee anonymity.
+
+## Recovery codes
+If signed in, you can generate an optional recovery code after confirming your current password. It is displayed once, never stored in plaintext by the backend, and you must save it privately. Creating a new code invalidates the previous one; successful reset consumes the code and revokes all Shield sessions. Codes expire after one year. If you lose both password and recovery code, recovery is not available. No email service or MFA is provided.
 
 ## Deletion and control
 Delete saved local history in Settings. Clear server history or permanently delete your Shield account in More security tools while signed in; account deletion requires your current password, removes the live account and associated sessions/history, and does not delete separate DevGuard data or local history. Historical provider backups and logs may remain subject to the provider's retention policy. Sign out revokes the Shield token when the service is reachable; local sign-out clears it immediately. No account is required for offline screening.
