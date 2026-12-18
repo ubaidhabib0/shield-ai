@@ -3,6 +3,16 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platform group to validate
+        type: choice
+        required: true
+        default: primary
+        options:
+          - primary
+          - android
+          - apple
 permissions:
   contents: read
 jobs:
@@ -43,19 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            target: web
-          - os: ubuntu-latest
-            target: apk
-          - os: windows-latest
-            target: windows
-          - os: macos-latest
-            target: macos
-          - os: macos-latest
-            target: ios
-          - os: ubuntu-latest
-            target: linux
+        include: ${{ (github.event_name == 'workflow_dispatch' && inputs.platforms == 'apple' && fromJSON('[{"os":"macos-latest","target":"macos"},{"os":"macos-latest","target":"ios"}]')) || ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'android' || github.event_name == 'push' && contains(github.event.head_commit.message, '[android-ci]')) && fromJSON('[{"os":"ubuntu-latest","target":"apk"}]')) || fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -75,6 +73,32 @@ jobs:
       - name: Generate platform runners
         shell: bash
         run: cd mobile && bash bootstrap.sh
+      - name: Pin preinstalled Android NDK
+        if: matrix.target == 'apk'
+        shell: bash
+        run: |
+          version=29.0.14206865
+          sdk="${ANDROID_HOME:?ANDROID_HOME is not configured}"
+          ndk="$sdk/ndk/$version/source.properties"
+          if ! test -s "$ndk"; then
+            for attempt in 1 2 3; do
+              if "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version" && test -s "$ndk"; then
+                break
+              fi
+              if [[ "$attempt" == 3 ]]; then exit 1; fi
+              sleep "$((45 * attempt))"
+            done
+          fi
+          grep -F "$version" "$ndk"
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("mobile/android/app/build.gradle.kts")
+          text = path.read_text()
+          setting = "ndkVersion = flutter.ndkVersion"
+          if text.count(setting) != 1:
+              raise SystemExit("Expected exactly one generated Flutter NDK setting")
+          path.write_text(text.replace(setting, 'ndkVersion = "29.0.14206865"'))
+          PY
       - name: Analyze and test
         shell: bash
         run: cd mobile && flutter analyze --no-fatal-infos && flutter test
@@ -89,7 +113,7 @@ jobs:
               if flutter build apk --release 2>&1 | tee "$RUNNER_TEMP/shield-apk-build.log"; then
                 break
               fi
-              if [[ "$attempt" == 3 ]] || ! grep -Eiq "429|Too Many Requests|Gradle threw an error while downloading artifacts" "$RUNNER_TEMP/shield-apk-build.log"; then
+              if [[ "$attempt" == 3 ]] || ! grep -Eiq "429|Too Many Requests|Premature EOF|Gradle threw an error while downloading artifacts" "$RUNNER_TEMP/shield-apk-build.log"; then
                 exit 1
               fi
               echo "Transient dependency download failure; retrying after cooldown."
@@ -98,12 +122,25 @@ jobs:
           else
             flutter build "${{ matrix.target }}" --release
           fi
+      - name: Verify Android APK signature and package checksum
+        if: matrix.target == 'apk'
+        shell: bash
+        run: |
+          apk=mobile/build/app/outputs/flutter-apk/app-release.apk
+          test -s "$apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$signer"
+          "$signer" verify --verbose "$apk"
+          (cd "$(dirname "$apk")" && sha256sum app-release.apk > app-release.apk.sha256)
       - name: Upload Android APK
         if: matrix.target == 'apk'
         uses: actions/upload-artifact@v6
         with:
           name: shield-android-debug-signed-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            mobile/build/app/outputs/flutter-apk/app-release.apk
+            mobile/build/app/outputs/flutter-apk/app-release.apk.sha256
+          if-no-files-found: error
       - name: Upload web build
         if: matrix.target == 'web'
         uses: actions/upload-artifact@v6
