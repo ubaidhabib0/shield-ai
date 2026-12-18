@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ (github.event_name == 'workflow_dispatch' && inputs.platforms == 'apple' && fromJSON('[{"os":"macos-latest","target":"macos"},{"os":"macos-latest","target":"ios"}]')) || ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'android' || github.event_name == 'push' && contains(github.event.head_commit.message, '[android-ci]')) && fromJSON('[{"os":"ubuntu-latest","target":"apk"}]')) || fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"}]') }}
+        include: ${{ ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'apple' || github.event_name == 'push' && contains(github.event.head_commit.message, '[apple-ci]')) && fromJSON('[{"os":"macos-latest","target":"macos"},{"os":"macos-latest","target":"ios"}]')) || ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'android' || github.event_name == 'push' && contains(github.event.head_commit.message, '[android-ci]')) && fromJSON('[{"os":"ubuntu-latest","target":"apk"}]')) || fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -102,6 +102,36 @@ jobs:
       - name: Analyze and test
         shell: bash
         run: cd mobile && flutter analyze --no-fatal-infos && flutter test
+      - name: Run native macOS integration test
+        if: matrix.target == 'macos'
+        timeout-minutes: 12
+        shell: bash
+        run: cd mobile && flutter test integration_test/apple_smoke_test.dart -d macos
+      - name: Run native iOS simulator integration test
+        if: matrix.target == 'ios'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          device=$(python3 - <<'PY'
+          import json, subprocess, re
+          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          for runtime in sorted(devices, key=lambda r: tuple(map(int, re.findall(r"\d+", r))), reverse=True):
+              if ".iOS-" not in runtime:
+                  continue
+              phones = [d for d in devices[runtime] if d.get("isAvailable") and d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          else:
+              raise SystemExit("No available iPhone simulator")
+          PY
+          )
+          test -n "$device"
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
+          xcrun simctl boot "$device" || xcrun simctl list devices booted | grep -F "$device"
+          xcrun simctl bootstatus "$device" -b
+          cd mobile
+          flutter test integration_test/apple_smoke_test.dart -d "$device"
       - name: Build
         shell: bash
         run: |
@@ -168,22 +198,32 @@ jobs:
       - name: Package macOS application
         if: matrix.target == 'macos'
         shell: bash
-        run: ditto -c -k --sequesterRsrc --keepParent mobile/build/macos/Build/Products/Release/ubix_shield_ai.app shield-macos.zip
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent mobile/build/macos/Build/Products/Release/ubix_shield_ai.app shield-macos.zip
+          shasum -a 256 shield-macos.zip > shield-macos.zip.sha256
+          shasum -a 256 -c shield-macos.zip.sha256
       - name: Upload macOS development application
         if: matrix.target == 'macos'
         uses: actions/upload-artifact@v6
         with:
           name: shield-macos-development
-          path: shield-macos.zip
+          path: |
+            shield-macos.zip
+            shield-macos.zip.sha256
           if-no-files-found: error
       - name: Package unsigned iOS build
         if: matrix.target == 'ios'
         shell: bash
-        run: ditto -c -k --sequesterRsrc --keepParent mobile/build/ios/iphoneos/Runner.app shield-ios-unsigned.zip
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent mobile/build/ios/iphoneos/Runner.app shield-ios-unsigned.zip
+          shasum -a 256 shield-ios-unsigned.zip > shield-ios-unsigned.zip.sha256
+          shasum -a 256 -c shield-ios-unsigned.zip.sha256
       - name: Upload unsigned iOS build
         if: matrix.target == 'ios'
         uses: actions/upload-artifact@v6
         with:
           name: shield-ios-unsigned-not-installable
-          path: shield-ios-unsigned.zip
+          path: |
+            shield-ios-unsigned.zip
+            shield-ios-unsigned.zip.sha256
           if-no-files-found: error
