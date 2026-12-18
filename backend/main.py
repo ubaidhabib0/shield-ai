@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 import os
 import re
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -12,6 +13,16 @@ from service import router, limit
 
 app = FastAPI(title="UBIX Shield AI", version="0.3.1")
 app.include_router(router)
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, exc: RequestValidationError):
+    # Validation errors must never echo submitted passwords, recovery codes,
+    # URLs, or message text. Keep the 422 status and structured field details.
+    detail = [
+        {"type": error["type"], "loc": error["loc"], "msg": "Invalid request data."}
+        for error in exc.errors()
+    ]
+    return JSONResponse({"detail": detail}, status_code=422)
 
 class BodyLimit:
     def __init__(self, app, maximum=16384):
