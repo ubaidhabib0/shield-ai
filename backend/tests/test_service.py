@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from unittest.mock import patch
+import httpx
 from fastapi.testclient import TestClient
 from main import app
 import service
@@ -44,6 +45,21 @@ class ServiceTests(unittest.TestCase):
     def test_explain_no_ai(self):
         r=self.client.post("/api/v1/explain",json={"kind":"url","score":0,"signal_count":0})
         self.assertEqual(r.json()["engine"],"local guidance")
+    def test_ai_complete_and_metadata_only(self):
+        response=httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"Verify the sender independently. Do not share passwords."}}]},request=httpx.Request("POST","https://ai.example.com"))
+        with patch.dict(os.environ,{"AI_CHAT_URL":"https://ai.example.com","AI_API_KEY":"test-key","AI_MODEL":"test-model"}), patch("httpx.post",return_value=response) as post:
+            r=self.client.post("/api/v1/explain",json={"kind":"message","score":45,"signal_count":2,"text":"PRIVATE SAMPLE"})
+        self.assertEqual(r.json()["engine"],"AI explanation (not a verdict)")
+        self.assertNotIn("PRIVATE SAMPLE",str(post.call_args.kwargs["json"]))
+    def test_ai_incomplete_and_unavailable_fall_back(self):
+        response=httpx.Response(200,json={"choices":[{"finish_reason":"length","message":{"content":"A partial answer"}}]},request=httpx.Request("POST","https://ai.example.com"))
+        with patch.dict(os.environ,{"AI_CHAT_URL":"https://ai.example.com","AI_API_KEY":"test-key","AI_MODEL":"test-model"}):
+            for effect in (response,httpx.ConnectError("unavailable")):
+                with patch("httpx.post",side_effect=[effect]):
+                    r=self.client.post("/api/v1/explain",json={"kind":"message","score":45,"signal_count":2})
+                self.assertEqual(r.status_code,200)
+                self.assertEqual(r.json()["engine"],"local guidance (AI unavailable)")
+                self.assertTrue(r.json()["text"].endswith("."))
     def test_rate_limit(self):
         data={"username":"fake-user","password":"a long test password"}
         for _ in range(8): self.assertEqual(self.client.post("/api/v1/auth/login",json=data).status_code,401)
