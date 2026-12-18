@@ -1,7 +1,7 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.2.0. The Flutter interface and integration source are supplied, but native builds, physical-camera tests and live-provider tests remain unverified. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
+> Development release 0.2.0. CI has successfully built all six target platforms; physical-device/camera tests, production signing and external AI-provider tests remain pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
@@ -12,7 +12,7 @@
 - Optional PostgreSQL storage and Redis shared rate limits; local SQLite development mode.
 - Optional AI explanations receive only type, score, and signal count; no URL/message text. No model provider is configured by default.
 - Optional DevGuard AI integration uses its documented authenticated phishing submission and result polling endpoints. Requires a trusted HTTPS backend and a user-supplied bearer token. Reputation lookup is off by default; enable only with consent. Does not create or modify DevGuard accounts or deployments.
-- CI for Flutter web, Android, Windows, macOS, unsigned iOS and Linux; backend tests including optional PostgreSQL and Redis integration tests. All native builds still need verification.
+- CI for Flutter web, Android, Windows, macOS, unsigned iOS and Linux; backend tests including optional PostgreSQL and Redis integration tests. Build verification passed for all six targets; physical-device validation is still pending.
 
 ## Local setup
 Prerequisites: Flutter SDK, Python 3.12, applicable target SDK. iOS requires 15.5 or newer because of the QR scanner dependency. The platform runners are generated using the official Flutter CLI to avoid overwriting app source. Platform camera and Internet permissions are configured by the bootstrap script.
@@ -39,6 +39,15 @@ uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 Set the Shield server in app Settings to `http://localhost:8000` for web/desktop development. Android emulator development may use `http://10.0.2.2:8000` with Android debug networking configured. Account authentication requires HTTPS for release builds.
 
+## Live development deployment
+
+- API base: https://ubix-shield-api-h2b6.onrender.com
+- [Health endpoint](https://ubix-shield-api-h2b6.onrender.com/health) · [Interactive API documentation](https://ubix-shield-api-h2b6.onrender.com/docs)
+- Render free API and private Redis-compatible cache; dedicated Neon PostgreSQL database.
+- Live smoke test: URL and message scans, local advice, registration/login, authenticated metadata history create/read/clear, logout and rejected revoked token all passed.
+- To connect the installed native app, enter the API base in Settings → Server URL; leave it blank to keep screening on-device. A separately hosted web app requires its exact HTTPS origin to be allowed by the API.
+- The API currently uses rule-based screening and local guidance; no external model provider has been configured. A free Render instance can cold-start, so retry after it wakes if the app falls back to offline screening.
+
 ## Deployment
 `compose.yaml` provisions local Docker PostgreSQL, Redis and API containers. Copy `.env.example` to `.env`, choose a strong URL-safe random database password and set `SHIELD_ALLOWED_ORIGINS` to exact trusted web origins, then run `docker compose up --build`. It binds the API to loopback; use a properly configured TLS proxy for external access.
 
@@ -56,4 +65,4 @@ The Render blueprint defines a free web API and a free, private Redis-compatible
 No blanket guarantee of safety or detection accuracy. No verified reputation service is available by default. The API's optional history accepts client-reported metadata, not authoritative server audit evidence. Account sessions are kept in app memory; logout revokes the current token. Basic username/password accounts do not yet support recovery, email verification or MFA. The SQLite mode and local rate-limiter fallback are development-only. Database integration tests must use a disposable instance. Native signing and app store publication have not been performed. Before a public production launch, complete independent review, real endpoint integration, camera and accessibility testing, secret and infrastructure configuration, dependency audits, and appropriate account recovery/privacy controls.
 
 ## Build artifacts
-GitHub Actions is configured to test and build web, an Android development-signed release-mode APK, Windows, macOS, Linux and unsigned iOS. No artifact is included or verified until the CI jobs run successfully. Configure your own release signing keys for distribution.
+GitHub Actions is configured to test and build web, an Android development-signed release-mode APK, Windows, macOS, Linux and unsigned iOS. The [successful validation run](https://github.com/ubaidhabib0/shield-ai/actions/runs/50297963807) includes downloadable Android and web artifacts. The Android APK is development-signed; iOS is unsigned. Configure your own release signing keys for distribution.
