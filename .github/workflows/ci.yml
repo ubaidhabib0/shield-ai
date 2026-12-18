@@ -99,3 +99,43 @@ jobs:
         with:
           name: shield-web
           path: mobile/build/web
+      - name: Package Linux bundle
+        if: matrix.target == 'linux'
+        shell: bash
+        run: tar -czf shield-linux-x64.tar.gz -C mobile/build/linux/x64/release bundle
+      - name: Upload Linux bundle
+        if: matrix.target == 'linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: shield-linux-x64
+          path: shield-linux-x64.tar.gz
+          if-no-files-found: error
+      - name: Upload Windows bundle
+        if: matrix.target == 'windows'
+        uses: actions/upload-artifact@v6
+        with:
+          name: shield-windows-x64
+          path: mobile/build/windows/x64/runner/Release/
+          if-no-files-found: error
+      - name: Package macOS application
+        if: matrix.target == 'macos'
+        shell: bash
+        run: ditto -c -k --sequesterRsrc --keepParent mobile/build/macos/Build/Products/Release/ubix_shield_ai.app shield-macos.zip
+      - name: Upload macOS development application
+        if: matrix.target == 'macos'
+        uses: actions/upload-artifact@v6
+        with:
+          name: shield-macos-development
+          path: shield-macos.zip
+          if-no-files-found: error
+      - name: Package unsigned iOS build
+        if: matrix.target == 'ios'
+        shell: bash
+        run: ditto -c -k --sequesterRsrc --keepParent mobile/build/ios/iphoneos/Runner.app shield-ios-unsigned.zip
+      - name: Upload unsigned iOS build
+        if: matrix.target == 'ios'
+        uses: actions/upload-artifact@v6
+        with:
+          name: shield-ios-unsigned-not-installable
+          path: shield-ios-unsigned.zip
+          if-no-files-found: error

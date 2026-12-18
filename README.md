@@ -66,3 +66,6 @@ No blanket guarantee of safety or detection accuracy. No verified reputation ser
 
 ## Build artifacts
 GitHub Actions is configured to test and build web, an Android development-signed release-mode APK, Windows, macOS, Linux and unsigned iOS. The [successful validation run](https://github.com/ubaidhabib0/shield-ai/actions/runs/50297963807) includes downloadable Android and web artifacts. The Android APK is development-signed; iOS is unsigned. Configure your own release signing keys for distribution.
+
+
+CI also packages Linux, Windows, macOS and unsigned iOS developer artifacts on subsequent runs. Desktop binaries are not notarized or production-signed; unsigned iOS output is not installable. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md) for evidence and remaining release gates.

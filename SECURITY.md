@@ -9,9 +9,13 @@ Review date: 2026-12-18. This is a first-party source review and regression hard
 - Backend response security headers, bounded requests, per-client and global AI rate limits, and fail-closed shared AI limits.
 - Regression tests for privacy, scope, expiry, limits and headers. CI adds a Python runtime dependency vulnerability audit.
 
+## Verified evidence (2026-12-18)
+- [Seven successful CI jobs](https://github.com/ubaidhabib0/shield-ai/actions/runs/50321754368): backend and all six Flutter targets; PostgreSQL and Redis integration tests; pip-audit found no known Python runtime vulnerabilities in this run.
+- A synthetic DevGuard account received a scoped 900-second bearer without a cookie; trusted-origin preflight passed, foreign-origin preflight failed, general account and assessment listing access returned 403, phishing submission returned 202. Result retrieval after the latest change requires repeat live verification.
+- A weekly Python dependency audit is configured; it checks known advisories, not every vulnerability. Desktop and unsigned iOS artifact packaging is configured for subsequent CI builds.
+
 ## Release gates still to verify
-- Latest backend and all six Flutter target builds; disposable PostgreSQL and Redis integration tests; dependency audit results and remediation.
-- Live scoped login, rejected untrusted origin, scope enforcement, assessment submission and retrieval after deploy.
+- Verify availability after free-tier service idle shutdown, complete the latest live assessment retrieval and validate newly configured artifacts.
 - Independent security review, secret rotation procedure, server token revocation for disconnect, MFA/account recovery, account deletion and retention policies.
 - Physical phone/tablet/desktop testing (including camera permissions and accessibility); native production signing, store developer accounts and review.
 - Detection performance needs a representative labeled evaluation set. Heuristic labels are not guaranteed safety or verified phishing verdicts.
