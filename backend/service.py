@@ -1,0 +1,123 @@
+"""Optional authenticated account routes, metadata history and AI explanations."""
+import os
+import time
+import re
+from threading import Lock
+from collections import OrderedDict
+from fastapi import APIRouter, Request, HTTPException, Depends
+from pydantic import BaseModel, Field
+from security import Store
+from message import analyze_message
+
+router=APIRouter(prefix="/api/v1")
+_lock=Lock()
+_windows=OrderedDict()
+_store=None
+def store():
+    global _store
+    with _lock:
+        if _store is None: _store=Store()
+        return _store
+
+def limit(request:Request, scope="scan", count=30):
+    key=f"{scope}:{request.client.host if request.client else 'unknown'}"
+    redis_url=os.getenv("REDIS_URL")
+    if redis_url:
+        import redis
+        client=redis.Redis.from_url(redis_url,socket_connect_timeout=2,socket_timeout=2)
+        try:
+            script="local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n"
+            hits=client.eval(script,1,"shield:"+key)
+        except redis.RedisError:
+            raise HTTPException(503,"Rate limit service unavailable.") from None
+    else:
+        if os.getenv("SHIELD_ENV")=="production": raise HTTPException(503,"Shared limiter not configured.")
+        now=int(time.monotonic())//60
+        with _lock:
+            bucket,hits=_windows.get(key,(now,0))
+            hits=hits+1 if bucket==now else 1
+            _windows[key]=(now,hits)
+            _windows.move_to_end(key)
+            if len(_windows)>2048: _windows.popitem(last=False)
+    if hits>count: raise HTTPException(429,"Too many requests. Try again in a minute.")
+
+def token_from(request:Request):
+    auth=request.headers.get("authorization","")
+    if not auth.startswith("Bearer ") or not re.fullmatch(r"[A-Za-z0-9_-]{43}",auth[7:]):
+        raise HTTPException(401,"A valid account session is required.")
+    return auth[7:]
+def current_user(request:Request):
+    uid=store().session(token_from(request))
+    if uid is None: raise HTTPException(401,"Session expired or revoked.")
+    return uid
+class Credentials(BaseModel):
+    username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
+    password:str=Field(min_length=12,max_length=128)
+class ScanMessage(BaseModel):
+    text:str=Field(min_length=1,max_length=4000)
+class Metadata(BaseModel):
+    kind:str=Field(pattern=r"^(url|message)$")
+    score:int=Field(ge=0,le=100)
+    signal_count:int=Field(ge=0,le=30)
+class Explain(BaseModel):
+    kind:str=Field(pattern=r"^(url|message)$")
+    score:int=Field(ge=0,le=100)
+    signal_count:int=Field(ge=0,le=30)
+
+@router.post("/auth/register",status_code=201)
+def register(data:Credentials,request:Request):
+    limit(request,"register",5)
+    if not store().register(data.username.lower(),data.password): raise HTTPException(409,"Username unavailable.")
+    return {"status":"created"}
+@router.post("/auth/login")
+def login(data:Credentials,request:Request):
+    limit(request,"login",8)
+    token=store().login(data.username.lower(),data.password)
+    if not token: raise HTTPException(401,"Invalid credentials.")
+    return {"access_token":token,"token_type":"bearer","expires_in":28800}
+@router.post("/auth/logout")
+def logout(request:Request):
+    limit(request,"logout",30)
+    store().logout(token_from(request))
+    return {"status":"signed_out"}
+@router.post("/messages/scan")
+def message(data:ScanMessage,request:Request):
+    limit(request)
+    try: return analyze_message(data.text)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from None
+@router.post("/history",status_code=201)
+def save_history(data:Metadata,request:Request,uid:str=Depends(current_user)):
+    limit(request,"history",30)
+    store().record(uid,data.kind,data.score,data.signal_count)
+    return {"status":"saved"}
+@router.get("/history")
+def history(request:Request,uid:str=Depends(current_user)):
+    limit(request,"history",30)
+    return {"items":store().history(uid)}
+@router.delete("/history")
+def clear_history(request:Request,uid:str=Depends(current_user)):
+    limit(request,"history",30)
+    store().clear(uid)
+    return {"status":"cleared"}
+@router.post("/explain")
+def explain(data:Explain,request:Request):
+    limit(request,"explain",10)
+    # No submitted URL, message, credentials or account identifier can reach the model.
+    endpoint=os.getenv("AI_CHAT_URL","")
+    key=os.getenv("AI_API_KEY","")
+    model=os.getenv("AI_MODEL","")
+    if not endpoint or not key or not model:
+        return {"engine":"local guidance","text":"A risk score reflects configured warning signals, not proof of fraud. Verify the sender and destination independently. Do not enter passwords or payment details into unfamiliar pages."}
+    if not endpoint.startswith("https://"):
+        raise HTTPException(503,"AI endpoint must use HTTPS.")
+    import httpx
+    try:
+        response=httpx.post(endpoint,headers={"Authorization":"Bearer "+key},
+            json={"model":model,"messages":[{"role":"system","content":"Explain a heuristic security assessment without claiming a URL is safe. Give practical, short defensive guidance. Do not invent facts."},
+            {"role":"user","content":f"Kind: {data.kind}; heuristic score: {data.score}/100; detected signals: {data.signal_count}."}],"max_tokens":180},timeout=10,follow_redirects=False)
+        response.raise_for_status()
+        content=response.json()["choices"][0]["message"]["content"]
+        if not isinstance(content,str) or not content.strip(): raise ValueError()
+        return {"engine":"AI explanation (not a verdict)","text":content[:2000]}
+    except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError):
+        raise HTTPException(503,"AI explanation unavailable.") from None

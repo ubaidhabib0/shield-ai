@@ -1,0 +1,94 @@
+name: Shield validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: shield
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: shield
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shield" --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements-dev.txt
+      - run: python -m unittest discover -s tests -v
+        working-directory: backend
+        env:
+          SHIELD_TEST_POSTGRES: postgresql://shield:ci-test-password@localhost:5432/shield
+          SHIELD_TEST_REDIS: redis://localhost:6379/0
+      - run: pip check
+  flutter:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: web
+          - os: ubuntu-latest
+            target: apk
+          - os: windows-latest
+            target: windows
+          - os: macos-latest
+            target: macos
+          - os: macos-latest
+            target: ios
+          - os: ubuntu-latest
+            target: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Linux build dependencies
+        if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+      - name: Generate platform runners
+        shell: bash
+        run: cd mobile && bash bootstrap.sh
+      - name: Analyze and test
+        shell: bash
+        run: cd mobile && flutter analyze --no-fatal-infos && flutter test
+      - name: Build
+        shell: bash
+        run: |
+          cd mobile
+          if [[ "${{ matrix.target }}" == "ios" ]]; then
+            flutter build ios --release --no-codesign
+          else
+            flutter build "${{ matrix.target }}" --release
+          fi
+      - name: Upload Android APK
+        if: matrix.target == 'apk'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shield-android-debug-signed-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+      - name: Upload web build
+        if: matrix.target == 'web'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shield-web
+          path: mobile/build/web

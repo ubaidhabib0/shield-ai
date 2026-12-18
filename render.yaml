@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ubix-shield-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: SHIELD_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SHIELD_ALLOWED_ORIGINS
+        sync: false

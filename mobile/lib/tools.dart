@@ -1,0 +1,246 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import 'risk.dart';
+
+RiskReport analyzeMessage(String message) {
+  if (message.trim().isEmpty || message.length > 4000) {
+    throw const FormatException('Enter a message of up to 4,000 characters.');
+  }
+  final rules = <(int, String, String)>[
+    (25, r'\b(otp|one.time password|verification code|pin|password|seed phrase)\b', 'Requests credentials or verification information.'),
+    (20, r'\b(urgent|immediately|final notice|within \d+ hours?|act now)\b', 'Uses time pressure or urgency.'),
+    (20, r'\b(winner|won|prize|lottery|free gift|claim reward)\b', 'Promises a prize or reward.'),
+    (20, r'\b(wire transfer|gift cards?|crypto|bitcoin|processing fee|advance fee)\b', 'Mentions potentially risky payment methods or fees.'),
+    (15, r'https?://\S+', 'Includes an external link. Inspect its actual destination.'),
+  ];
+  var score = 0;
+  final signals = <String>[];
+  for (final (points, pattern, signal) in rules) {
+    if (RegExp(pattern, caseSensitive: false).hasMatch(message)) {
+      score += points;
+      signals.add(signal);
+    }
+  }
+  return RiskReport('Message (content not retained)', score.clamp(0,100).toInt(), signals, DateTime.now(), engine: 'Message rules');
+}
+
+Uri apiUri(String input, String path, {bool httpsOnly = false}) {
+  final origin = Uri.tryParse(input.trim());
+  if (origin == null || origin.host.isEmpty || origin.userInfo.isNotEmpty ||
+      origin.query.isNotEmpty || origin.fragment.isNotEmpty ||
+      !(origin.scheme == 'https' || (!httpsOnly && origin.scheme == 'http' &&
+        ['localhost','127.0.0.1','10.0.2.2'].contains(origin.host)))) {
+    throw const FormatException('Use a valid HTTPS server origin or a local development URL.');
+  }
+  return origin.replace(path: path, query: null, fragment: null);
+}
+
+class ShieldTools extends StatefulWidget {
+  const ShieldTools({super.key, required this.endpoint, required this.onUrl});
+  final TextEditingController endpoint;
+  final ValueChanged<String> onUrl;
+  @override
+  State<ShieldTools> createState() => _ShieldToolsState();
+}
+class _ShieldToolsState extends State<ShieldTools> {
+  final message = TextEditingController(), username = TextEditingController(), password = TextEditingController();
+  final devOrigin = TextEditingController(), devToken = TextEditingController(), devUrl = TextEditingController();
+  RiskReport? report;
+  String? guidance;
+  String? token;
+  String? accountOrigin;
+  String? feedback;
+  String? devFeedback;
+  List<dynamic> remoteHistory = [];
+  bool busy = false;
+  bool devBusy = false;
+  bool reputation = false;
+
+  @override
+  void dispose() {
+    for (final c in [message,username,password,devOrigin,devToken,devUrl]) { c.dispose(); }
+    super.dispose();
+  }
+
+  Widget section(String title, String text, List<Widget> children) => Card(
+    margin: const EdgeInsets.only(bottom: 16), child: Padding(
+      padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6), Text(text), const SizedBox(height: 16),
+        for (final c in children) Padding(padding: const EdgeInsets.only(bottom: 10), child: c),
+      ])));
+
+  Future<Map<String,dynamic>> request(String origin, String path, {String method='POST',Map<String,dynamic>? data,String? bearer,bool httpsOnly=false}) async {
+    final client = http.Client();
+    try {
+      final req = http.Request(method,apiUri(origin,path,httpsOnly:httpsOnly))
+        ..followRedirects = false
+        ..headers['Content-Type']='application/json';
+      if (bearer != null) req.headers['Authorization']='Bearer $bearer';
+      if (data != null) req.body=jsonEncode(data);
+      final response=await http.Response.fromStream(await client.send(req).timeout(const Duration(seconds: 12))).timeout(const Duration(seconds: 12));
+      if (response.statusCode<200 || response.statusCode>=300) {
+        throw FormatException('Service returned HTTP ${response.statusCode}.');
+      }
+      if (response.body.isEmpty) return {};
+      return jsonDecode(response.body) as Map<String,dynamic>;
+    } finally { client.close(); }
+  }
+
+  Future<void> perform(Future<void> Function() task) async {
+    if (busy) return;
+    setState(() { busy=true; feedback=null; });
+    try { await task(); } catch (e) {
+      if (mounted) setState(() => feedback=e is FormatException ? e.message : 'Request failed. Check server availability.');
+    } finally { if (mounted) setState(() => busy=false); }
+  }
+  Future<void> account(bool register) => perform(() async {
+    final origin=widget.endpoint.text.trim();
+    apiUri(origin,'/api/v1/auth/login',httpsOnly: !kDebugMode);
+    final data={'username':username.text.trim(),'password':password.text};
+    if (register) await request(origin,'/api/v1/auth/register',data:data,httpsOnly: !kDebugMode);
+    final response=await request(origin,'/api/v1/auth/login',data:data,httpsOnly: !kDebugMode);
+    if (!mounted) return;
+    password.clear();
+    setState(() { token=response['access_token'] as String; accountOrigin=origin; feedback='Signed in. No scan content is uploaded automatically.'; });
+  });
+  Future<void> saveMetadata() => perform(() async {
+    if (token==null || accountOrigin==null || report==null) return;
+    await request(accountOrigin!,'/api/v1/history',bearer:token,data:{
+      'kind':'message','score':report!.score,'signal_count':report!.signals.length});
+    if (mounted) setState(() => feedback='Only score, type and signal count saved.');
+  });
+  Future<void> showHistory() => perform(() async {
+    final r=await request(accountOrigin!,'/api/v1/history',method:'GET',bearer:token);
+    if (mounted) setState(() => remoteHistory=r['items'] as List<dynamic>);
+  });
+  Future<void> signOut() => perform(() async {
+    await request(accountOrigin!,'/api/v1/auth/logout',bearer:token);
+    if (mounted) setState(() { token=null; accountOrigin=null; remoteHistory=[]; feedback='Signed out.'; });
+  });
+  Future<void> clearRemote() async {
+    final yes = await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Delete saved account metadata?'),actions:[
+      TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),
+      FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete'))
+    ]));
+    if (yes==true && mounted) await perform(() async {
+      await request(accountOrigin!,'/api/v1/history',method:'DELETE',bearer:token);
+      if (mounted) setState(() {remoteHistory=[];feedback='Account history cleared.';});
+    });
+  }
+  Future<void> explain() => perform(() async {
+    final r=report!;
+    final result=await request(widget.endpoint.text,'/api/v1/explain',data:{
+      'kind':'message','score':r.score,'signal_count':r.signals.length});
+    if (mounted) setState(()=>guidance='${result['engine']}: ${result['text']}');
+  });
+
+  Future<void> qr() async {
+    final supported=kIsWeb || [TargetPlatform.android,TargetPlatform.iOS,TargetPlatform.macOS].contains(defaultTargetPlatform);
+    if (!supported) {
+      setState(()=>feedback='Camera QR scanning is not supported on this platform. Paste the decoded link into the scanner.');
+      return;
+    }
+    var closed=false;
+    final value=await showDialog<String>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('Scan a QR code'),
+      content:SizedBox(width:320,height:320,child:MobileScanner(onDetect:(capture) {
+        if (closed) return;
+        for(final barcode in capture.barcodes) {
+          final raw=barcode.rawValue;
+          if (raw!=null && raw.isNotEmpty) {closed=true;Navigator.pop(c,raw);break;}
+        }
+      })),
+      actions:[TextButton(onPressed:(){closed=true;Navigator.pop(c);},child:const Text('Cancel'))],
+    ));
+    if (!mounted || value==null) return;
+    try {scanUrl(value); widget.onUrl(value);} on FormatException {
+      setState(()=>feedback='The QR code did not contain an HTTP(S) URL. Nothing was opened.');
+    }
+  }
+  Future<void> devGuard() async {
+    if (devBusy) return;
+    setState(() {devBusy=true;devFeedback='Submitting assessment…';});
+    try {
+      final origin=devOrigin.text.trim();
+      final token=devToken.text.trim();
+      if (token.isEmpty) throw const FormatException('Supply a DevGuard bearer token.');
+      final scanned=scanUrl(devUrl.text);
+      final submit=await request(origin,'/api/v1/assessments/phishing',data:{'url':scanned.url,'reputation':reputation},bearer:token,httpsOnly:true);
+      final id=submit['id'].toString();
+      if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(id)) throw const FormatException('Unexpected assessment ID.');
+      for(var i=0;i<10;i++){
+        if (!mounted) return;
+        if (i>0) await Future<void>.delayed(const Duration(seconds:2));
+        final review=await request(origin,'/api/v1/assessments/$id',method:'GET',bearer:token,httpsOnly:true);
+        if (!mounted) return;
+        final state=review['status'];
+        setState(()=>devFeedback='Assessment $id\nStatus: $state');
+        if (state=='completed') {
+          final formatted=const JsonEncoder.withIndent('  ').convert(review['results']);
+          setState(()=>devFeedback='Assessment $id\n$formatted');
+          break;
+        }
+        if (state=='failed') break;
+        if(i==9) setState(()=>devFeedback='Assessment $id is still queued. Review it in DevGuard AI.');
+      }
+    } catch (e) { if (mounted) setState(()=>devFeedback=e is FormatException ? e.message : 'DevGuard connection failed. Verify server URL, CORS and token.'); }
+    finally { if (mounted) setState(()=>devBusy=false); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    const Text('More security tools',style:TextStyle(fontSize:28,fontWeight:FontWeight.w800)),
+    const SizedBox(height:14),
+    section('QR scanner','Scan a camera QR code; a decoded URL is reviewed, never opened automatically.',[
+      FilledButton.icon(onPressed:qr,icon:const Icon(Icons.qr_code_scanner),label:const Text('Scan QR code')),
+    ]),
+    section('Scam message screening','Screen text locally for common warning signs. Do not enter actual passwords or sensitive information.',[
+      TextField(controller:message,maxLength:4000,maxLines:4,decoration:const InputDecoration(labelText:'Suspicious message')),
+      FilledButton(onPressed:(){
+        try {final r=analyzeMessage(message.text);setState((){report=r;guidance=null;feedback=null;});}
+        on FormatException catch(e){setState(()=>feedback=e.message);}
+      },child:const Text('Analyze message')),
+      if(report!=null)...[
+        Text('${report!.level} · ${report!.score}/100',style:const TextStyle(fontWeight:FontWeight.bold)),
+        if(report!.signals.isEmpty) const Text('No configured signals found. This does not verify a sender.'),
+        for(final signal in report!.signals) Text('• $signal'),
+        OutlinedButton(onPressed:busy?null:explain,child:const Text('Explain score (send metadata only)')),
+        if(guidance!=null) Text(guidance!),
+        if(token!=null) OutlinedButton(onPressed:busy?null:saveMetadata,child:const Text('Save score to account')),
+      ]
+    ]),
+    section('Shield account','Set your optional Shield backend server in Settings. Sessions are held only in memory.',[
+      if(token==null)...[
+        TextField(controller:username,decoration:const InputDecoration(labelText:'Username')),
+        TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Password (12+ characters)')),
+        Wrap(spacing:8,children:[
+          FilledButton(onPressed:busy?null:()=>account(false),child:const Text('Sign in')),
+          OutlinedButton(onPressed:busy?null:()=>account(true),child:const Text('Register')),
+        ]),
+      ] else ...[
+        Wrap(spacing:8,children:[
+          OutlinedButton(onPressed:busy?null:showHistory,child:const Text('View account history')),
+          OutlinedButton(onPressed:busy?null:clearRemote,child:const Text('Clear account history')),
+          TextButton(onPressed:busy?null:signOut,child:const Text('Sign out')),
+        ]),
+        for(final item in remoteHistory) Text('${item['kind']} · ${item['score']}/100 · ${item['signal_count']} signals'),
+      ],
+      if(feedback!=null) Text(feedback!),
+    ]),
+    section('DevGuard AI connection','Optional: sends the URL and bearer token directly to the HTTPS DevGuard server you enter. Use a trusted service you control. Native apps are recommended; web requests require server CORS support.',[
+      TextField(controller:devOrigin,decoration:const InputDecoration(labelText:'DevGuard backend HTTPS origin')),
+      TextField(controller:devToken,obscureText:true,decoration:const InputDecoration(labelText:'DevGuard bearer token')),
+      TextField(controller:devUrl,keyboardType:TextInputType.url,decoration:const InputDecoration(labelText:'URL to assess')),
+      SwitchListTile(contentPadding:EdgeInsets.zero,value:reputation,onChanged:(v)=>setState(()=>reputation=v),title:const Text('Request third-party reputation lookup (optional)')),
+      FilledButton(onPressed:devBusy?null:devGuard,child:Text(devBusy?'Checking…':'Submit assessment')),
+      if(devFeedback!=null) SelectableText(devFeedback!),
+      if(devFeedback!=null) TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:devFeedback!)),child:const Text('Copy assessment')),
+    ]),
+  ]);
+}

@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: shield
+      POSTGRES_USER: shield
+      POSTGRES_PASSWORD: ${SHIELD_DB_PASSWORD:?Set SHIELD_DB_PASSWORD in .env}
+    volumes:
+      - shield-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shield"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+  backend:
+    build: ./backend
+    environment:
+      SHIELD_ENV: production
+      DATABASE_URL: postgresql://shield:${SHIELD_DB_PASSWORD:?Set SHIELD_DB_PASSWORD in .env}@db:5432/shield
+      REDIS_URL: redis://redis:6379/0
+      SHIELD_ALLOWED_ORIGINS: ${SHIELD_ALLOWED_ORIGINS:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+volumes:
+  shield-db:
