@@ -1,14 +1,14 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.2.0. CI has successfully built all six target platforms; physical-device/camera tests, production signing and new security revision validation remains pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
+> Development release 0.3.0. CI has successfully built all six target platforms; physical-device/camera tests, production signing and new security revision validation remains pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
 - On-device, offline URL and message screening; never automatically opens a scanned destination.
 - QR link decoding on supported platforms (Android, iOS, macOS, web); paste fallback on Windows/Linux.
 - Opt-in local history of up to 50 URL reports, limited to origin and risk metadata, with deletion.
-- FastAPI JSON API with bounded request bodies, rate limits, scrypt password hashes, eight-hour opaque revocable bearer sessions, and isolated account history.
+- FastAPI JSON API with bounded request bodies, rate limits, versioned OWASP-aligned scrypt password hashes with transparent legacy migration, eight-hour opaque revocable bearer sessions, and isolated account history.
 - Optional PostgreSQL storage and Redis shared rate limits; local SQLite development mode.
 - Optional AI explanations receive only type, score, and signal count; no URL/message text. No model provider is configured by default.
 - Optional DevGuard AI integration uses its documented authenticated phishing submission and result polling endpoints. Sign in with an existing DevGuard account; a scoped 15-minute memory-only token replaces manual token entry. Reputation lookup is off by default; enable only with consent. This is not OAuth single sign-on.
@@ -57,12 +57,12 @@ The Render blueprint defines a free web API and a free, private Redis-compatible
 - GET /health
 - POST /api/v1/scan — URL heuristic
 - POST /api/v1/messages/scan — message heuristic
-- POST /api/v1/auth/register, /login, /logout — account/session
+- POST /api/v1/auth/register, /login, /logout, /delete-account — account/session (deletion requires password and active bearer)
 - GET, POST, DELETE /api/v1/history — metadata only, bearer required
 - POST /api/v1/explain — optional AI explanation or local fallback
 
 ## Security boundaries
-No blanket guarantee of safety or detection accuracy. No verified reputation service is available by default. The API's optional history accepts client-reported metadata, not authoritative server audit evidence. Account sessions are kept in app memory; logout revokes the current token. Basic username/password accounts do not yet support recovery, email verification or MFA. The SQLite mode and local rate-limiter fallback are development-only. Database integration tests must use a disposable instance. Native signing and app store publication have not been performed. Before a public production launch, complete independent review, real endpoint integration, camera and accessibility testing, secret and infrastructure configuration, dependency audits, and appropriate account recovery/privacy controls.
+No blanket guarantee of safety or detection accuracy. No verified reputation service is available by default. The API's optional history accepts client-reported metadata, not authoritative server audit evidence. Account sessions are kept in app memory; logout revokes the current token. Basic username/password accounts support password-confirmed deletion (including all live sessions and server history), but do not yet support recovery, email verification or MFA. See [Privacy notice](PRIVACY.md). The SQLite mode and local rate-limiter fallback are development-only. Database integration tests must use a disposable instance. Native signing and app store publication have not been performed. Before a public production launch, complete independent review, real endpoint integration, camera and accessibility testing, secret and infrastructure configuration, dependency audits, and appropriate account recovery/privacy controls.
 
 ## Build artifacts
 GitHub Actions is configured to test and build web, an Android development-signed release-mode APK, Windows, macOS, Linux and unsigned iOS. The [successful validation run](https://github.com/ubaidhabib0/shield-ai/actions/runs/50297963807) includes downloadable Android and web artifacts. The Android APK is development-signed; iOS is unsigned. Configure your own release signing keys for distribution.

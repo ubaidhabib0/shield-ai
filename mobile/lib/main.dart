@@ -218,7 +218,14 @@ class _ShieldHomeState extends State<ShieldHome> {
       OutlinedButton(onPressed:()=>setState(()=>endpoint.text='https://ubix-shield-api-h2b6.onrender.com'),child:const Text('Use official UBIX server (opt in)')),
       TextField(controller: endpoint, autocorrect: false, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Server URL', hintText: 'https://your-api.example')),
     ])),
-    const Text('UBIX Shield AI • Version 0.2.0', style: TextStyle(color: muted)),
+    panel(const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Privacy and your data', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      SizedBox(height: 8),
+      Text('Offline scans stay on your device. Server scans and DevGuard assessments send submitted URLs only when requested; AI explanations send risk metadata. You can clear local history here or delete your Shield account and server history in More security tools. DevGuard is a separate account.'),
+      SizedBox(height: 8),
+      SelectableText('https://github.com/ubaidhabib0/shield-ai/blob/main/PRIVACY.md', style: TextStyle(color: mint)),
+    ])),
+    const Text('UBIX Shield AI • Version 0.3.0', style: TextStyle(color: muted)),
   ]);
   Future<bool?> confirmClear(String title) => showDialog<bool>(context: context, builder: (c) => AlertDialog(
     title: Text(title), content: const Text('This removes saved scans from this device.'),

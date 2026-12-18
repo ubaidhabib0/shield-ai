@@ -1,0 +1,19 @@
+# UBIX Shield AI — development release privacy notice
+
+Effective: 2026-12-18. Maintainer: UBIX / Ubaid Habib. This describes the implemented development release, not a certification of privacy compliance.
+
+## Local features
+URL and message heuristic analysis can run on-device without an account. QR scanning uses the camera when you grant permission; the decoded link is reviewed rather than automatically opened. Optional local history stores up to 50 URL origins, timestamps, scores and signals, not complete URL paths, queries or fragments. Clear history in Settings or disable saving to remove locally stored history.
+
+## Optional external features
+- If you enable a Shield API server and analyze a URL, the supported URL may be sent to that server. URLs with embedded credentials, query strings or fragments are kept local by the Shield scanner. Do not submit URLs carrying sensitive information in their paths.
+- Optional AI explanations send risk type, score and signal count to the configured AI service via the Shield backend, not raw URL or message content.
+- A Shield account stores username, salted one-way password hash, session-token hash and expiry, and explicitly saved risk metadata (type, time, score and signal count; maximum 100 entries).
+- DevGuard is separate. Sign-in sends credentials to the official DevGuard server and keeps its restricted short-lived token in memory. Submitting an assessment sends the URL to DevGuard; optional reputation lookup can share data with its configured provider. Remove private information first. DevGuard's separate data practices apply.
+- Hosting and infrastructure providers may process network metadata and operational logs; provider log and backup retention is not independently verified. The application does not guarantee anonymity.
+
+## Deletion and control
+Delete saved local history in Settings. Clear server history or permanently delete your Shield account in More security tools while signed in; account deletion requires your current password, removes the live account and associated sessions/history, and does not delete separate DevGuard data or local history. Historical provider backups and logs may remain subject to the provider's retention policy. Sign out revokes the Shield token when the service is reachable; local sign-out clears it immediately. No account is required for offline screening.
+
+## Contact
+For privacy or security inquiries, contact the project maintainer privately via the GitHub profile: https://github.com/ubaidhabib0. Do not post credentials or private URLs in public issues.

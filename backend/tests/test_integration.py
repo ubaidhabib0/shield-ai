@@ -23,6 +23,11 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(db.history(uid),[])
         db.logout(token)
         self.assertIsNone(db.session(token))
+        token=db.login(name,"a long password for CI testing")
+        db.record(uid,"url",10,1)
+        self.assertTrue(db.delete_account(uid,"a long password for CI testing"))
+        self.assertIsNone(db.session(token))
+        self.assertEqual(db.history(uid),[])
     @unittest.skipUnless(os.getenv("SHIELD_TEST_REDIS"),"No disposable Redis supplied")
     def test_redis(self):
         req=Request({"type":"http","method":"GET","path":"/","headers":[],"client":("127.0.0.7",1)})

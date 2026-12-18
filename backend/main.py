@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from service import router, limit
 
-app = FastAPI(title="UBIX Shield AI", version="0.2.0")
+app = FastAPI(title="UBIX Shield AI", version="0.3.0")
 app.include_router(router)
 
 class BodyLimit:
@@ -101,7 +101,7 @@ def analyze(raw: str):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "0.2.0", "engine": "heuristic"}
+    return {"status": "ok", "version": "0.3.0", "engine": "heuristic"}
 
 @app.post("/api/v1/scan")
 def scan(request: ScanRequest, http_request: Request):

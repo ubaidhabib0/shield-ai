@@ -54,6 +54,8 @@ def current_user(request:Request):
 class Credentials(BaseModel):
     username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
     password:str=Field(min_length=12,max_length=128)
+class DeleteAccount(BaseModel):
+    password:str=Field(min_length=12,max_length=128)
 class ScanMessage(BaseModel):
     text:str=Field(min_length=1,max_length=4000)
 class Metadata(BaseModel):
@@ -81,6 +83,13 @@ def logout(request:Request):
     limit(request,"logout",30)
     store().logout(token_from(request))
     return {"status":"signed_out"}
+@router.post("/auth/delete-account")
+def delete_account(data:DeleteAccount,request:Request,uid:str=Depends(current_user)):
+    limit(request,"delete_account",5)
+    if not store().delete_account(uid,data.password):
+        raise HTTPException(401,"Password incorrect or account unavailable.")
+    return {"status":"deleted"}
+
 @router.post("/messages/scan")
 def message(data:ScanMessage,request:Request):
     limit(request)

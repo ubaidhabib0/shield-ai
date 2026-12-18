@@ -69,6 +69,7 @@ class ShieldTools extends StatefulWidget {
 }
 class _ShieldToolsState extends State<ShieldTools> {
   final message = TextEditingController(), username = TextEditingController(), password = TextEditingController();
+  final deletePassword = TextEditingController();
   final devEmail = TextEditingController(), devPassword = TextEditingController(), devUrl = TextEditingController();
   DevGuardSession? devSession;
   Timer? devExpiry;
@@ -86,7 +87,7 @@ class _ShieldToolsState extends State<ShieldTools> {
   @override
   void dispose() {
     devExpiry?.cancel();
-    for (final c in [message,username,password,devEmail,devPassword,devUrl]) { c.dispose(); }
+    for (final c in [message,username,password,deletePassword,devEmail,devPassword,devUrl]) { c.dispose(); }
     super.dispose();
   }
 
@@ -144,9 +145,48 @@ class _ShieldToolsState extends State<ShieldTools> {
     if (mounted) setState(() => remoteHistory=r['items'] as List<dynamic>);
   });
   Future<void> signOut() => perform(() async {
-    await request(accountOrigin!,'/api/v1/auth/logout',bearer:token);
-    if (mounted) setState(() { token=null; accountOrigin=null; remoteHistory=[]; feedback='Signed out.'; });
+    final origin=accountOrigin!, bearer=token!;
+    // Always clear the local session, including during a network outage.
+    if (mounted) setState(() { token=null; accountOrigin=null; remoteHistory=[]; password.clear(); });
+    try {
+      await request(origin,'/api/v1/auth/logout',bearer:bearer);
+      if (mounted) setState(()=>feedback='Signed out; server session revoked.');
+    } catch (_) {
+      if (mounted) setState(()=>feedback='Signed out locally. Server revocation could not be confirmed; the session expires automatically.');
+    }
   });
+  Future<void> deleteAccount() async {
+    if (busy || token==null || accountOrigin==null) return;
+    deletePassword.clear();
+    final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('Permanently delete Shield account?'),
+      scrollable:true,
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('This removes your Shield account, all its server sessions and stored account history. Your separate DevGuard account is not affected.'),
+        const SizedBox(height:12),
+        TextField(controller:deletePassword,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Confirm your Shield password')),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete account')),
+      ],
+    ));
+    if (!mounted) return;
+    final secret=deletePassword.text;
+    deletePassword.clear();
+    if (yes!=true) return;
+    if (secret.length<12) {
+      setState(()=>feedback='Enter your current Shield password.');
+      return;
+    }
+    await perform(() async {
+      await request(accountOrigin!,'/api/v1/auth/delete-account',data:{'password':secret},bearer:token,httpsOnly:!kDebugMode);
+      if (mounted) setState(() {
+        token=null;accountOrigin=null;remoteHistory=[];password.clear();username.clear();
+        feedback='Shield account deleted and server sessions revoked.';
+      });
+    });
+  }
   Future<void> clearRemote() async {
     final yes = await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Delete saved account metadata?'),actions:[
       TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),
@@ -292,7 +332,7 @@ class _ShieldToolsState extends State<ShieldTools> {
     section('Shield account','Set your optional Shield backend server in Settings. Sessions are held only in memory.',[
       if(token==null)...[
         TextField(controller:username,decoration:const InputDecoration(labelText:'Username')),
-        TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Password (12+ characters)')),
+        TextField(controller:password,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Password (12+ characters)')),
         Wrap(spacing:8,children:[
           FilledButton(onPressed:busy?null:()=>account(false),child:const Text('Sign in')),
           OutlinedButton(onPressed:busy?null:()=>account(true),child:const Text('Register')),
@@ -302,6 +342,7 @@ class _ShieldToolsState extends State<ShieldTools> {
           OutlinedButton(onPressed:busy?null:showHistory,child:const Text('View account history')),
           OutlinedButton(onPressed:busy?null:clearRemote,child:const Text('Clear account history')),
           TextButton(onPressed:busy?null:signOut,child:const Text('Sign out')),
+          TextButton(onPressed:busy?null:deleteAccount,child:const Text('Delete Shield account')),
         ]),
         for(final item in remoteHistory) Text('${item['kind']} · ${item['score']}/100 · ${item['signal_count']} signals'),
       ],

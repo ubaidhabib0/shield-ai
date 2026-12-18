@@ -40,6 +40,35 @@ class ServiceTests(unittest.TestCase):
         a=self.account("alice")
         self.assertEqual(self.client.post("/api/v1/auth/logout",headers=a).status_code,200)
         self.assertEqual(self.client.get("/api/v1/history",headers=a).status_code,401)
+    def test_delete_account(self):
+        a=self.account("alice")
+        b=self.account("bobby")
+        correct={"username":"alice","password":"a long test password"}
+        second=self.client.post("/api/v1/auth/login",json=correct).json()["access_token"]
+        self.assertEqual(self.client.post("/api/v1/history",headers=a,json={"kind":"url","score":30,"signal_count":2}).status_code,201)
+        self.assertEqual(self.client.post("/api/v1/auth/delete-account",json={"password":correct["password"]}).status_code,401)
+        self.assertEqual(self.client.post("/api/v1/auth/delete-account",headers=a,json={"password":"wrong password long"}).status_code,401)
+        self.assertEqual(self.client.post("/api/v1/auth/delete-account",headers=a,json={"password":correct["password"]}).status_code,200)
+        self.assertEqual(self.client.get("/api/v1/history",headers=a).status_code,401)
+        self.assertEqual(self.client.get("/api/v1/history",headers={"Authorization":"Bearer "+second}).status_code,401)
+        self.assertEqual(self.client.get("/api/v1/history",headers=b).status_code,200)
+        self.assertEqual(self.client.post("/api/v1/auth/login",json=correct).status_code,401)
+        with service.store().connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM shield_events").fetchone()[0],0)
+
+    def test_upgrade_legacy_hash(self):
+        import hashlib
+        salt=b"salt-for-testing"
+        password="legacy password long"
+        digest=hashlib.scrypt(password.encode(),salt=salt,n=16384,r=8,p=1).hex()
+        with service.store().connect() as db:
+            db.execute("INSERT INTO shield_accounts VALUES(?,?,?)",("legacy-id","legacy",salt.hex()+":"+digest))
+        self.assertEqual(self.client.post("/api/v1/auth/login",json={"username":"legacy","password":password}).status_code,200)
+        with service.store().connect() as db:
+            row=db.execute("SELECT password_hash FROM shield_accounts WHERE id=?",("legacy-id",)).fetchone()
+        self.assertTrue(row[0].startswith("scrypt-v2:"))
+        self.assertEqual(self.client.post("/api/v1/auth/login",json={"username":"legacy","password":password}).status_code,200)
+
     def test_requires_auth(self):
         self.assertEqual(self.client.get("/api/v1/history").status_code,401)
     def test_explain_no_ai(self):
