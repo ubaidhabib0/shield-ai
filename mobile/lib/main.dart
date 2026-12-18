@@ -106,10 +106,18 @@ class _ShieldHomeState extends State<ShieldHome> {
   @override
   void dispose() { url.dispose(); endpoint.dispose(); super.dispose(); }
 
-  Widget panel(Widget child) => Container(
-    margin: const EdgeInsets.only(bottom: 16), padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(color: surface, border: Border.all(color: const Color(0xff294056)),
-      borderRadius: BorderRadius.circular(20)), child: child);
+  Widget panel(Widget child) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Material(
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xff294056)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(padding: const EdgeInsets.all(20), child: child),
+    ),
+  );
   Widget sectionTitle(String title, String subtitle) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
     const SizedBox(height: 6), Text(subtitle, style: const TextStyle(color: muted)),
@@ -225,7 +233,7 @@ class _ShieldHomeState extends State<ShieldHome> {
       SizedBox(height: 8),
       SelectableText('https://github.com/ubaidhabib0/shield-ai/blob/main/PRIVACY.md', style: TextStyle(color: mint)),
     ])),
-    const Text('UBIX Shield AI • Version 0.3.1', style: TextStyle(color: muted)),
+    const Text('UBIX Shield AI • Version 0.3.2', style: TextStyle(color: muted)),
   ]);
   Future<bool?> confirmClear(String title) => showDialog<bool>(context: context, builder: (c) => AlertDialog(
     title: Text(title), content: const Text('This removes saved scans from this device.'),

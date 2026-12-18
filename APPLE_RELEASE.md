@@ -11,6 +11,10 @@ Flutter 3.50.3, GitHub-hosted macOS arm64 runner. Application source revision `c
 
 [Apple build and test logs](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601): both Apple jobs completed successfully, including platform configuration tests, analysis, Flutter tests, compilation and packaging. Artifacts require GitHub access and expire according to repository retention. These are not App Store releases or proof of on-device functionality.
 
+## Revision 0.3.2 validation (pending)
+
+The macOS native test found a Material surface assertion while rendering history tiles in 0.3.1. The panel now uses a Material surface with the same shape, color and padding, preserving ink effects. Version 0.3.2 is being validated on all six targets before replacing the previous artifacts. Real-device and Apple distribution gates remain pending.
+
 ## Automated native testing
 
 Apple CI now runs an offline URL scan and checks native SharedPreferences opt-in history, query/path redaction, and deletion using a macOS application and an available iPhone simulator. This test uses a synthetic URL; no network access or secret is needed. Native camera and real-device tests are still separate. Apple archives now include SHA-256 checksums. New native test results must be verified in Actions before claiming success.
