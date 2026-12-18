@@ -233,7 +233,7 @@ class _ShieldHomeState extends State<ShieldHome> {
       SizedBox(height: 8),
       SelectableText('https://github.com/ubaidhabib0/shield-ai/blob/main/PRIVACY.md', style: TextStyle(color: mint)),
     ])),
-    const Text('UBIX Shield AI • Version 0.3.2', style: TextStyle(color: muted)),
+    const Text('UBIX Shield AI • Version 0.3.3', style: TextStyle(color: muted)),
   ]);
   Future<bool?> confirmClear(String title) => showDialog<bool>(context: context, builder: (c) => AlertDialog(
     title: Text(title), content: const Text('This removes saved scans from this device.'),

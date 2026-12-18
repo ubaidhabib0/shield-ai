@@ -11,7 +11,11 @@ Flutter 3.50.3, GitHub-hosted macOS arm64 runner. Application source revision `c
 
 [Apple build and test logs](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601): both Apple jobs completed successfully, including platform configuration tests, analysis, Flutter tests, compilation and packaging. Artifacts require GitHub access and expire according to repository retention. These are not App Store releases or proof of on-device functionality.
 
-## Revision 0.3.2 validation (pending)
+## Revision 0.3.3 validation (pending)
+
+The 0.3.2 iOS simulator failed to compile `mobile_scanner` 6.x, which lacks iOS Swift Package Manager support, and the overall 15-minute simulator step timed out. Version 0.3.3 pins scanner 7.5.1 (Apple Vision and native SwiftPM support), raises the Dart SDK minimum to 3.7, and allows 35 minutes for simulator startup, build and testing. The real unsigned iOS release artifact is now built and checksummed before simulator testing; any integration test failure still fails CI. The scanner dependency change requires checking all six targets again.
+
+## Revision 0.3.2 validation
 
 The macOS native test found a Material surface assertion while rendering history tiles in 0.3.1. The panel now uses a Material surface with the same shape, color and padding, preserving ink effects. Version 0.3.2 is being validated on all six targets before replacing the previous artifacts. Real-device and Apple distribution gates remain pending.
 

@@ -1,7 +1,7 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.3.2 is undergoing CI validation. The previous 0.3.1 release has verified binaries. CI has successfully built all six target platforms; physical-device/camera tests, production signing and new security revision validation remains pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
+> Development release 0.3.3 is undergoing CI validation. The previous 0.3.1 release has verified binaries. CI has successfully built all six target platforms; physical-device/camera tests, production signing and new security revision validation remains pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
