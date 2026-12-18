@@ -106,18 +106,23 @@ def explain(data:Explain,request:Request):
     endpoint=os.getenv("AI_CHAT_URL","")
     key=os.getenv("AI_API_KEY","")
     model=os.getenv("AI_MODEL","")
+    fallback={"engine":"local guidance","text":"A risk score reflects configured warning signals, not proof of fraud. Verify the sender and destination independently. Do not enter passwords or payment details into unfamiliar pages."}
     if not endpoint or not key or not model:
-        return {"engine":"local guidance","text":"A risk score reflects configured warning signals, not proof of fraud. Verify the sender and destination independently. Do not enter passwords or payment details into unfamiliar pages."}
+        return fallback
     if not endpoint.startswith("https://"):
         raise HTTPException(503,"AI endpoint must use HTTPS.")
     import httpx
     try:
         response=httpx.post(endpoint,headers={"Authorization":"Bearer "+key},
-            json={"model":model,"messages":[{"role":"system","content":"Explain a heuristic security assessment without claiming a URL is safe. Give practical, short defensive guidance. Do not invent facts."},
-            {"role":"user","content":f"Kind: {data.kind}; heuristic score: {data.score}/100; detected signals: {data.signal_count}."}],"max_tokens":180},timeout=10,follow_redirects=False)
+            json={"model":model,"messages":[{"role":"system","content":"Explain a heuristic security assessment without claiming a URL is safe. Give two complete, concise sentences of practical defensive guidance, at most 60 words. Do not invent facts."},
+            {"role":"user","content":f"Kind: {data.kind}; heuristic score: {data.score}/100; detected signals: {data.signal_count}."}],"max_tokens":768},timeout=10,follow_redirects=False)
         response.raise_for_status()
-        content=response.json()["choices"][0]["message"]["content"]
-        if not isinstance(content,str) or not content.strip(): raise ValueError()
-        return {"engine":"AI explanation (not a verdict)","text":content[:2000]}
+        choice=response.json()["choices"][0]
+        content=choice["message"]["content"]
+        if not isinstance(content,str): raise ValueError()
+        content=content.strip()
+        if choice.get("finish_reason") not in (None,"stop") or not content or len(content)>2000 or not content.endswith((".", "!", "?")):
+            raise ValueError()
+        return {"engine":"AI explanation (not a verdict)","text":content}
     except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError):
-        raise HTTPException(503,"AI explanation unavailable.") from None
+        return {**fallback,"engine":"local guidance (AI unavailable)"}
