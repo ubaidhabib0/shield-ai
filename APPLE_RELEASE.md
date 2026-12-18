@@ -1,0 +1,50 @@
+# Apple platform validation and release checklist
+
+## Verified development build — 0.3.1 (build 4)
+
+Flutter 3.50.3, GitHub-hosted macOS arm64 runner. Application source revision `c145f4dcc2c6133b96a1288dfe189282c63cb535`. The subsequent Android CI fix did not change the app source.
+
+| Target | Build | Artifact |
+| --- | --- | --- |
+| iOS | Release-mode device build without signing; not installable | [Unsigned Runner.app ZIP](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252134827) |
+| macOS | Release-mode development .app, not distribution-signed or notarized | [macOS development ZIP](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252104856) |
+
+[Apple build and test logs](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601): both Apple jobs completed successfully, including platform configuration tests, analysis, Flutter tests, compilation and packaging. Artifacts require GitHub access and expire according to repository retention. These are not App Store releases or proof of on-device functionality.
+
+## Local development and testing
+
+On a Mac with Xcode, the applicable iOS SDK, Flutter and Python 3 installed, clone this repository. From a fresh clone:
+
+```sh
+cd mobile
+flutter doctor
+bash bootstrap.sh
+flutter analyze
+flutter test
+flutter run -d macos
+```
+
+For iOS, open Simulator and use `flutter devices` then `flutter run -d DEVICE_ID`. For testing on a physical iPhone or iPad, select a signing team in Xcode's Runner workspace and use a supported device (project minimum is iOS 15.5; actual device/SDK compatibility also depends on Flutter and Xcode). A free Apple account can sign development builds for personal devices with time-limited provisioning. Do not try to install the unsigned CI artifact on a physical device.
+
+Rebuild the Apple targets without touching primary-platform CI: GitHub Actions → Shield validation → Run workflow → platforms: apple. A manual run also validates the backend.
+
+## Real-device acceptance checklist (pending)
+
+- [ ] Verify startup on supported iPhone, iPad, and Mac; test resizing, rotation and accessibility.
+- [ ] Verify QR camera permission granted, denied, and revoked; check paste fallback.
+- [ ] Verify offline URL and message screening without visiting scanned destinations.
+- [ ] Verify opt-in history, deletion and logout; confirm no secrets appear in logs.
+- [ ] Verify HTTPS connectivity to Shield and optional consent-based DevGuard lookup in a test account; test cold start and offline fallback.
+- [ ] Verify account recovery, logout, and account deletion on-device.
+- [ ] Validate Apple privacy disclosures, bundled privacy manifests, release icons and metadata, minimum supported OS versions, and CPU architecture compatibility.
+
+## Distribution gates (pending)
+
+For iOS TestFlight or App Store delivery, enroll in the Apple Developer Program, register the final app identifier, configure signing/provisioning in Xcode, build a signed archive using `flutter build ipa`, validate it and upload to App Store Connect. Complete privacy and review requirements. For macOS, configure appropriate Apple distribution signing and use App Store Connect or Developer ID signing plus notarization for direct distribution. No private signing keys, Apple credentials, or provisioning materials should be committed to this repository. Keep them in a secure keychain or protected CI secret store. Do not disable Gatekeeper or security protections to distribute development builds.
+
+No paid Apple enrollment or store submission has been made. Independent security testing and physical-device tests remain release gates.
+
+Official references:
+- [Apple developer account and membership](https://developer.apple.com/programs/)
+- [Flutter iOS distribution](https://docs.flutter.dev/deployment/ios)
+- [Flutter macOS distribution](https://docs.flutter.dev/platform-integration/macos/building)

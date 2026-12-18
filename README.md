@@ -65,7 +65,14 @@ The Render blueprint defines a free web API and a free, private Redis-compatible
 No blanket guarantee of safety or detection accuracy. No verified reputation service is available by default. The API's optional history accepts client-reported metadata, not authoritative server audit evidence. Account sessions are kept in app memory; logout revokes the current token. Basic username/password accounts support password-confirmed deletion (including all live sessions and server history), and optional single-use recovery codes (created while authenticated with password confirmation, valid for one year); email reset/verification and MFA are not available. See [Privacy notice](PRIVACY.md). The SQLite mode and local rate-limiter fallback are development-only. Database integration tests must use a disposable instance. Native signing and app store publication have not been performed. Before a public production launch, complete independent review, real endpoint integration, camera and accessibility testing, secret and infrastructure configuration, dependency audits, and appropriate account recovery/privacy controls.
 
 ## Build artifacts
-GitHub Actions is configured to test and build web, an Android development-signed release-mode APK, Windows, macOS, Linux and unsigned iOS. The [successful validation run](https://github.com/ubaidhabib0/shield-ai/actions/runs/50297963807) includes downloadable Android and web artifacts. The Android APK is development-signed; iOS is unsigned. Configure your own release signing keys for distribution.
 
+Verified development artifacts for v0.3.1 (signing and physical-device testing remain pending):
 
-CI also packages Linux, Windows, macOS and unsigned iOS developer artifacts on subsequent runs. Desktop binaries are not notarized or production-signed; unsigned iOS output is not installable. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md) for evidence and remaining release gates.
+- [Android development-signed APK and SHA-256](https://github.com/ubaidhabib0/shield-ai/actions/runs/50357918785/artifacts/17254621639)
+- [Windows x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252514700)
+- [Linux x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252469472)
+- [Web](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252287892)
+- [macOS development application](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252104856)
+- [iOS unsigned device build (not installable)](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601/artifacts/17252134827)
+
+All six platforms passed compilation on the application source revision; Android was subsequently rebuilt after a CI-only fix. GitHub Actions artifacts expire according to retention. See [Apple release checklist](APPLE_RELEASE.md) for signing, personal-device testing, and distribution requirements. Desktop binaries are not production-signed; macOS is not notarized. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md).
