@@ -1,8 +1,10 @@
+# DB credentials are supplied through protected Render environment settings.
 services:
   - type: web
     name: ubix-shield-api
     runtime: docker
     plan: free
+    region: singapore
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
@@ -12,6 +14,15 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
-        sync: false
+        fromService:
+          type: keyvalue
+          name: ubix-shield-cache
+          property: connectionString
       - key: SHIELD_ALLOWED_ORIGINS
-        sync: false
+        value: ""
+  - type: keyvalue
+    name: ubix-shield-cache
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
