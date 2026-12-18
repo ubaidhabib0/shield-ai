@@ -11,9 +11,16 @@ Flutter 3.50.3, GitHub-hosted macOS arm64 runner. Application source revision `c
 
 [Apple build and test logs](https://github.com/ubaidhabib0/shield-ai/actions/runs/50354842601): both Apple jobs completed successfully, including platform configuration tests, analysis, Flutter tests, compilation and packaging. Artifacts require GitHub access and expire according to repository retention. These are not App Store releases or proof of on-device functionality.
 
-## Revision 0.3.3 validation (pending)
+## Revision 0.3.3 validation (iOS simulator pending)
 
-The 0.3.2 iOS simulator failed to compile `mobile_scanner` 6.x, which lacks iOS Swift Package Manager support, and the overall 15-minute simulator step timed out. Version 0.3.3 pins scanner 7.5.1 (Apple Vision and native SwiftPM support), raises the Dart SDK minimum to 3.7, and allows 35 minutes for simulator startup, build and testing. The real unsigned iOS release artifact is now built and checksummed before simulator testing; any integration test failure still fails CI. The scanner dependency change requires checking all six targets again.
+The 0.3.2 iOS simulator failed to compile `mobile_scanner` 6.x, which lacks iOS Swift Package Manager support, and the overall 15-minute simulator step timed out. Version 0.3.3 pins scanner 7.5.1 (Apple Vision and native SwiftPM support), raises the Dart SDK minimum to 3.7, and allows 35 minutes for simulator startup, build and testing. The real unsigned iOS release artifact is now built and checksummed before simulator testing; any integration test failure still fails CI. [CI run #15](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456), source commit `d8d1e26ab4631f765613da0312e7460327072d92`, published all six target builds. The macOS job passed, including one native smoke test. The iOS release build and packaging passed, but attempt 1 of the mandatory simulator test timed out after boot and successful Xcode compilation; the exact post-build stall is not yet diagnosed. Attempt 2 was in progress at review. This is not an iOS test pass.
+
+| Target | Native smoke test | Development artifact |
+| --- | --- | --- |
+| macOS | Passed | [Development ZIP](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17268936626) |
+| iOS | Attempt 1 timed out; retry pending at review | [Unsigned Runner.app ZIP, attempt 2](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17271991283) |
+
+GitHub artifact metadata includes SHA-256 digests; archive bytes have not been independently rehashed during this review. The iOS file is not installable. No physical-device camera or distribution validation is implied.
 
 ## Revision 0.3.2 validation
 
