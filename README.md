@@ -15,7 +15,7 @@
 - CI for Flutter web, Android, Windows, macOS, unsigned iOS and Linux; backend tests including optional PostgreSQL and Redis integration tests. All native builds still need verification.
 
 ## Local setup
-Prerequisites: Flutter SDK, Python 3.12, applicable target SDK. The platform runners are generated using the official Flutter CLI to avoid overwriting app source. Platform camera and Internet permissions are configured by the bootstrap script.
+Prerequisites: Flutter SDK, Python 3.12, applicable target SDK. iOS requires 15.5 or newer because of the QR scanner dependency. The platform runners are generated using the official Flutter CLI to avoid overwriting app source. Platform camera and Internet permissions are configured by the bootstrap script.
 
 Windows PowerShell:
 ```powershell

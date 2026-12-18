@@ -13,6 +13,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Platform configuration failed." }
   flutter pub get
   if ($LASTEXITCODE -ne 0) { throw "Dependency setup failed." }
+  python configure_platforms.py
+  if ($LASTEXITCODE -ne 0) { throw "Post-dependency platform configuration failed." }
 } finally {
   if (Test-Path $temp) { Remove-Item -Recurse -Force $temp }
 }

@@ -11,3 +11,4 @@ done
 if [[ -f "$tmp/.metadata" ]]; then cp "$tmp/.metadata" .; fi
 python3 configure_platforms.py
 flutter pub get
+python3 configure_platforms.py
