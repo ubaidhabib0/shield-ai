@@ -1,7 +1,7 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.3.3 (build 6) has compiled and published development artifacts for all six targets in [CI run #15](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456) (source commit `d8d1e26`). macOS native smoke testing passed; iOS simulator testing timed out after compilation on attempt 1 and was being retried at the time of this review. The iOS release build is unsigned and not installable. Physical-device/camera tests and production signing remain pending. Scores reflect rule indicators, not confirmed phishing or safety verdicts.
+> Development release 0.3.3 (build 6) has six compiled platform artifacts. The previous iOS simulator connection timed out twice in [CI run #15](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456). [CI run #20](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093) validates the revised simulator startup; at this review, six jobs had passed and the iOS native test was running. No physical-device or production signing validation is implied. Scores reflect warning indicators rather than verified safety or phishing verdicts.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
@@ -47,6 +47,12 @@ Set the Shield server in app Settings to `http://localhost:8000` for web/desktop
 - Live smoke test: URL and message scans, local advice, registration/login, authenticated metadata history create/read/clear, logout and rejected revoked token all passed.
 - To connect the installed native app, enter the API base in Settings → Server URL; leave it blank to keep screening on-device. The hosted web app is https://ubix-shield-web.onrender.com; its exact HTTPS origin is allowed by the API.
 - The hosted API has an optional configured AI-provider integration with fallback to local guidance. The provider receives risk metadata only. A free Render instance can cold-start, so retry after it wakes if the app falls back to offline screening.
+
+## Reproducible validation
+
+From `backend/`, run `python -m unittest discover -s tests -v` and `python evaluate_screening.py`. The evaluation uses sixteen fictional labeled scenarios and reports false-positive and false-negative tradeoffs for several thresholds; it is not evidence of real-world detection accuracy. The Python dependency versions are pinned to the observed Linux/Python 3.12 CI resolution, not a hash-locked multi-platform dependency manifest. Update the pins together with the dependency audit and tests.
+
+For an authorized Shield API HTTPS deployment, run `python verify_deployment.py https://ubix-shield-api-h2b6.onrender.com`. This checks health, headers, synthetic scans and invalid-input redaction; it does not create an account or verify production identity, storage, camera functionality or complete security. Review [release gates](RELEASE_CHECKLIST.md) before publishing.
 
 ## Deployment
 `compose.yaml` provisions local Docker PostgreSQL, Redis and API containers. Copy `.env.example` to `.env`, choose a strong URL-safe random database password and set `SHIELD_ALLOWED_ORIGINS` to exact trusted web origins, then run `docker compose up --build`. It binds the API to loopback; use a properly configured TLS proxy for external access.
