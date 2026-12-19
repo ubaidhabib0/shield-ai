@@ -1,7 +1,7 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.3.3 (build 6): [CI run #20](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093) passed all seven jobs, including the mandatory native iOS simulator test after the debug-connection fix. [CI run #21](https://github.com/ubaidhabib0/shield-ai/actions/runs/50486396071) confirmed the iOS test again and 35 backend tests; Android encountered Maven Central HTTP 429 during dependency resolution. The next candidate must pass the full matrix again. No physical-device or production signing validation is implied. Scores reflect warning indicators rather than verified safety or phishing verdicts.
+> **Development release 0.3.4 (build 7):** [CI run #23](https://github.com/ubaidhabib0/shield-ai/actions/runs/50494466867) passed all seven jobs. [CI run #24](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072) repeated the successful six-platform matrix and backend validation at commit `6983b07`, including mandatory native iOS and macOS integration tests. No production signing, physical-device testing, or perfect phishing detection is implied.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
@@ -72,13 +72,18 @@ No blanket guarantee of safety or detection accuracy. No verified reputation ser
 
 ## Build artifacts
 
-Development artifacts for v0.3.3 (build 6) from the seven-job passing [CI run #20](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093). GitHub reports SHA-256 digests; archive contents have not been independently downloaded and rehashed during this review.
+Development artifacts for v0.3.4 (build 7) from [CI run #24](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072). GitHub reports the SHA-256 archive digests; these archive bytes were not independently rehashed in this review.
 
-- [Android development-signed APK and SHA-256](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308977773)
-- [Windows x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308796652)
-- [Linux x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308602586)
-- [Web](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308776514)
-- [macOS development application](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308887096)
-- [iOS unsigned device build (not installable)](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308652002)
+- [Android development-signed APK](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072/artifacts/17314310229)
+- [Windows x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072/artifacts/17313574210)
+- [Linux x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072/artifacts/17312949257)
+- [Web](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072/artifacts/17312879376)
+- [macOS development application](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072/artifacts/17314076161)
+- [iOS unsigned device build (not installable)](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072/artifacts/17312819950)
+- [iOS simulator diagnostics](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072/artifacts/17314670020)
 
-The macOS and iOS native smoke tests passed in run #20. The later backend hardening candidate in [CI run #21](https://github.com/ubaidhabib0/shield-ai/actions/runs/50486396071) passed 35 backend tests, including disposable PostgreSQL and Redis integration tests and the strict Python dependency audit; the iOS native test also passed. Run #21 encountered a transient Android build dependency download failure. These are historical results, not verification of subsequent commits. GitHub Actions artifacts expire according to retention. See [Apple release checklist](APPLE_RELEASE.md) for signing, personal-device testing, and distribution requirements. Desktop binaries are not production-signed; macOS is not notarized. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md).
+These are development builds, not store releases. GitHub Actions artifacts expire according to retention. See [Apple release checklist](APPLE_RELEASE.md), [release gates](RELEASE_CHECKLIST.md), and [security policy](SECURITY.md). Desktop binaries are not production-signed, and macOS is not notarized.
+
+## Planned UBIX product boundary
+
+Shield AI is being developed as the dedicated personal phishing and threat-screening service; DevGuard AI remains the software security and quality assessment platform. The existing optional DevGuard phishing integration must remain available while the migration is incomplete. The planned sequence is to port and validate the explainable phishing engine in Shield, integrate a versioned authenticated API into the clients, then verify availability, consent, least-privilege service authorization, rate limits, historical-report compatibility and end-to-end parity before retiring duplicate new-scan functionality in DevGuard. No historical assessment records or unrelated features should be removed. The current release still uses the existing integration, not the proposed architecture.
