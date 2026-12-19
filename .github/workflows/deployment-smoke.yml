@@ -1,0 +1,23 @@
+name: Shield live development smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deployment-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  public-api-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install pinned client dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Check the live development API without credentials
+        run: python backend/verify_deployment.py https://ubix-shield-api-h2b6.onrender.com --wait-seconds 180
