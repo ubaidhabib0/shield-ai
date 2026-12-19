@@ -1,6 +1,8 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
+**Live development web app:** [Open Shield AI](https://ubix-shield-web.onrender.com/) · [API docs](https://ubix-shield-api-h2b6.onrender.com/docs) · [API health](https://ubix-shield-api-h2b6.onrender.com/health)
+
 > **Development release 0.3.4 (build 7):** [CI run #23](https://github.com/ubaidhabib0/shield-ai/actions/runs/50494466867) passed all seven jobs. [CI run #24](https://github.com/ubaidhabib0/shield-ai/actions/runs/50498005072) repeated the successful six-platform matrix and backend validation at commit `6983b07`, including mandatory native iOS and macOS integration tests. No production signing, physical-device testing, or perfect phishing detection is implied.
 
 ## Features
