@@ -225,6 +225,122 @@ jobs:
             shield-ios-unsigned.zip.sha256
           if-no-files-found: error
 
+      - name: Backport upstream Flutter iOS log stream readiness fix
+        if: matrix.target == 'ios'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Flutter 3.50.3 lacks upstream flutter/flutter#193142 (c3ed85e).
+          # The simulator could launch before the log stream was ready and miss the VM URI.
+          # Backport ONLY the reviewed simulator tool change after archiving the release.
+          # Source: https://github.com/flutter/flutter/commit/c3ed85ef987759ee54a6bce275490cde2a238dc1
+          # Remove this temporary patch when the pinned stable SDK includes the upstream fix.
+          sdk="$(python3 -c 'from pathlib import Path; import shutil; print(Path(shutil.which("flutter")).resolve().parent.parent)')"
+          source="$sdk/packages/flutter_tools/lib/src/ios/simulators.dart"
+          patch_file="$RUNNER_TEMP/shield-ios-simulator-log-ready.patch"
+          printf '%s  %s\n' '8fd87b3480cd84dbed924eb1e067b04466e53282cea5959dc7e17895ab3a4a55' "$source" | shasum -a 256 -c -
+          cat > "$patch_file" <<'PATCH'
+          --- a/packages/flutter_tools/lib/src/ios/simulators.dart
+          +++ b/packages/flutter_tools/lib/src/ios/simulators.dart
+          @@ -403,7 +403,7 @@
+             @override
+             Future<CpuArch> get cpuArch async => _cpuArch;
+           
+          -  final _logReaders = <IOSApp?, DeviceLogReader>{};
+          +  final _logReaders = <IOSApp?, _IOSSimulatorLogReader>{};
+             _IOSSimulatorDevicePortForwarder? _portForwarder;
+           
+             @override
+          @@ -496,13 +496,25 @@
+           
+               ProtocolDiscovery? vmServiceDiscovery;
+               if (debuggingOptions.debuggingEnabled) {
+          +      final _IOSSimulatorLogReader logReader = getLogReader(app: package);
+                 vmServiceDiscovery = ProtocolDiscovery.vmService(
+          -        getLogReader(app: package),
+          +        logReader,
+                   ipv6: debuggingOptions.ipv6,
+                   hostPort: debuggingOptions.hostVmServicePort,
+                   devicePort: debuggingOptions.deviceVmServicePort,
+                   logger: globals.logger,
+                 );
+          +      // Launch the app only after the log stream is ready; otherwise the
+          +      // Dart VM Service URL it logs on startup can be missed.
+          +      const warningDelay = Duration(seconds: 30);
+          +      final timer = Timer(warningDelay, () {
+          +        globals.printError(
+          +          'The iOS simulator log stream did not start after ${warningDelay.inSeconds} seconds. '
+          +          'This is taking much longer than expected...',
+          +        );
+          +      });
+          +      await logReader._ready.future;
+          +      timer.cancel();
+               }
+           
+               // Launch the updated application in the simulator.
+          @@ -630,7 +642,7 @@
+             }
+           
+             @override
+          -  DeviceLogReader getLogReader({covariant IOSApp? app, bool includePastLogs = false}) {
+          +  _IOSSimulatorLogReader getLogReader({covariant IOSApp? app, bool includePastLogs = false}) {
+               assert(!includePastLogs, 'Past log reading not supported on iOS simulators.');
+               return _logReaders.putIfAbsent(app, () => _IOSSimulatorLogReader(this, app));
+             }
+          @@ -857,6 +869,14 @@
+               onCancel: _stop,
+             );
+           
+          +  /// Completes once the log stream is ready to deliver events, or has exited.
+          +  ///
+          +  /// `log stream` is ready once it prints its first line (a "Filtering the log
+          +  /// data using ..." header).
+          +  ///
+          +  /// Recreated on every listen, since each one starts a new `log stream`.
+          +  var _ready = Completer<void>();
+          +
+             @override
+             @visibleForTesting
+             StreamController<String> get linesController => _linesController;
+          @@ -872,10 +892,18 @@
+             String get name => device.name;
+           
+             Future<void> _start() async {
+          +    // Use a local so that a previous process exiting late cannot complete it.
+          +    _ready = Completer<void>();
+          +    final Completer<void> ready = _ready;
+               // Unified logging iOS 11 and greater (introduced in iOS 10).
+               if (await device.sdkMajorVersion >= 11) {
+                 _deviceProcess = await launchDeviceUnifiedLogging(device, _appName);
+          -      _deviceProcess?.stdout.transform(utf8LineDecoder).listen(_onUnifiedLoggingLine);
+          +      _deviceProcess?.stdout.transform(utf8LineDecoder).listen((String line) {
+          +        if (!ready.isCompleted) {
+          +          ready.complete();
+          +        }
+          +        _onUnifiedLoggingLine(line);
+          +      });
+                 _deviceProcess?.stderr.transform(utf8LineDecoder).listen(_onUnifiedLoggingLine);
+               } else {
+                 // Fall back to syslog parsing.
+          @@ -897,6 +925,9 @@
+               // cleanup in the callback.
+               unawaited(
+                 _deviceProcess?.exitCode.whenComplete(() {
+          +        if (!ready.isCompleted) {
+          +          ready.complete();
+          +        }
+                   if (_linesController.hasListener) {
+                     _linesController.close();
+                   }
+          PATCH
+          git -C "$sdk" apply --check "$patch_file"
+          git -C "$sdk" apply "$patch_file"
+          printf '%s  %s\n' 'e9b6ca158d2c85c644ccfa6e89292430edcb32e93b1e44f7ec7b99b1b07cc92c' "$source" | shasum -a 256 -c -
+          # Force the Flutter CLI to rebuild its tool snapshot from the verified source.
+          rm -f "$sdk/bin/cache/flutter_tools.snapshot" "$sdk/bin/cache/flutter_tools.stamp"
+          flutter --version
+
       - name: Run native iOS simulator integration test
         if: matrix.target == 'ios'
         timeout-minutes: 45
@@ -289,6 +405,9 @@ jobs:
               content = log.read_text(errors="replace")
               print(content[-16000:], flush=True)
               if code == 0:
+                  if ("Offline scanning and opt-in history on native device" not in content
+                          or "All tests passed!" not in content):
+                      raise SystemExit("Native test runner exited without the expected passing test evidence.")
                   sys.exit(0)
               with (pathlib.Path(diagnostics) / f"simulator-runner-{attempt}.log").open("w") as output:
                   try:
