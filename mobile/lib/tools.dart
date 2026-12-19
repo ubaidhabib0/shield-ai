@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'risk.dart';
+import 'phishing_panel.dart';
 import 'server_config.dart';
 
 RiskReport analyzeMessage(String message) {
@@ -410,6 +411,19 @@ class _ShieldToolsState extends State<ShieldTools> {
       if(busy) const Text('Connecting or processing… A free server may take a moment to wake.'),
       if(feedback!=null) Text(feedback!),
     ]),
+    ShieldPhishingPanel(
+      origin: widget.endpoint.text.trim(),
+      onScan: token != null && accountOrigin != null &&
+              accountOrigin == widget.endpoint.text.trim()
+          ? (url, consent) {
+              final origin = accountOrigin!;
+              final bearer = token!;
+              return request(origin, '/api/v1/phishing/scan',
+                bearer: bearer, httpsOnly: !kDebugMode,
+                data: {'url': url, 'reputation_consent': consent});
+            }
+          : null,
+    ),
     section('DevGuard AI connection','Sign in directly to the official UBIX DevGuard backend. Your password and 15-minute assessment token are never saved. Shield and DevGuard accounts remain separate.',[
       if(devSession==null)...[
         TextField(controller:devEmail,keyboardType:TextInputType.emailAddress,autocorrect:false,decoration:const InputDecoration(labelText:'DevGuard email')),
