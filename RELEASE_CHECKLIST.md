@@ -4,12 +4,13 @@ Status recorded 2026-12-19. This is an acceptance checklist, not a release or se
 
 ## Automated engineering
 - [x] Original v0.3.3 development builds produced for six platforms (CI #15).
-- [x] CI #20 backend, Android, web, Windows, Linux and macOS jobs passed.
-- [ ] CI #20 iOS native integration test confirmed passing; review its exact result.
+- [x] [CI #20](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093) passed all seven jobs, including iOS native integration test (one test passed).
+- [x] [CI #21](https://github.com/ubaidhabib0/shield-ai/actions/runs/50486396071) repeated the native iOS test and passed 35 backend tests, including PostgreSQL/Redis integration, with no known Python runtime vulnerabilities reported by pip-audit.
+- [ ] Confirm Android build after Maven Central HTTP 429 interrupted run #21; caching and bounded cooldown changes must be validated by a successful build.
 - [ ] All seven jobs pass on the final candidate commit, including runtime dependency audit and database/cache integration tests where configured.
 - [ ] Download candidate artifacts, verify supplied SHA-256 checksums where available, and perform install/startup checks.
 - [ ] Repeat the synthetic screening evaluation and obtain representative, independently labeled real-world data before any accuracy claims. Synthetic threshold results alone are insufficient.
-- [ ] Run the non-destructive deployment smoke check against the intended live version.
+- [ ] Run the non-destructive deployment smoke check against the intended live version. Use the separate live-smoke workflow and compare the deployed Render commit to the candidate. A free instance may cold-start.
 
 ## Device acceptance evidence
 Record device model, OS version, candidate commit/build, date, observed outcome and sanitized screenshots or logs. Never include passwords, private URLs, session tokens or recovery codes.

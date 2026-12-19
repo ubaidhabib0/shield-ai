@@ -1,7 +1,7 @@
 # UBIX Shield AI
 **Scan smarter. Stay safer.** Privacy-first cross-platform security screening by UBIX.
 
-> Development release 0.3.3 (build 6) has six compiled platform artifacts. The previous iOS simulator connection timed out twice in [CI run #15](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456). [CI run #20](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093) validates the revised simulator startup; at this review, six jobs had passed and the iOS native test was running. No physical-device or production signing validation is implied. Scores reflect warning indicators rather than verified safety or phishing verdicts.
+> Development release 0.3.3 (build 6): [CI run #20](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093) passed all seven jobs, including the mandatory native iOS simulator test after the debug-connection fix. [CI run #21](https://github.com/ubaidhabib0/shield-ai/actions/runs/50486396071) confirmed the iOS test again and 35 backend tests; Android encountered Maven Central HTTP 429 during dependency resolution. The next candidate must pass the full matrix again. No physical-device or production signing validation is implied. Scores reflect warning indicators rather than verified safety or phishing verdicts.
 
 ## Features
 - Responsive Flutter/Dart overview, URL scanner, reports, privacy settings and tools.
@@ -44,7 +44,7 @@ Set the Shield server in app Settings to `http://localhost:8000` for web/desktop
 - API base: https://ubix-shield-api-h2b6.onrender.com
 - [Health endpoint](https://ubix-shield-api-h2b6.onrender.com/health) · [Interactive API documentation](https://ubix-shield-api-h2b6.onrender.com/docs)
 - Render free API and private Redis-compatible cache; dedicated Neon PostgreSQL database.
-- Live smoke test: URL and message scans, local advice, registration/login, authenticated metadata history create/read/clear, logout and rejected revoked token all passed.
+- Previously observed live smoke test: URL and message scans, local advice, registration/login, authenticated metadata history create/read/clear, logout and rejected revoked token all passed.
 - To connect the installed native app, enter the API base in Settings → Server URL; leave it blank to keep screening on-device. The hosted web app is https://ubix-shield-web.onrender.com; its exact HTTPS origin is allowed by the API.
 - The hosted API has an optional configured AI-provider integration with fallback to local guidance. The provider receives risk metadata only. A free Render instance can cold-start, so retry after it wakes if the app falls back to offline screening.
 
@@ -52,7 +52,7 @@ Set the Shield server in app Settings to `http://localhost:8000` for web/desktop
 
 From `backend/`, run `python -m unittest discover -s tests -v` and `python evaluate_screening.py`. The evaluation uses sixteen fictional labeled scenarios and reports false-positive and false-negative tradeoffs for several thresholds; it is not evidence of real-world detection accuracy. The Python dependency versions are pinned to the observed Linux/Python 3.12 CI resolution, not a hash-locked multi-platform dependency manifest. Update the pins together with the dependency audit and tests.
 
-For an authorized Shield API HTTPS deployment, run `python verify_deployment.py https://ubix-shield-api-h2b6.onrender.com`. This checks health, headers, synthetic scans and invalid-input redaction; it does not create an account or verify production identity, storage, camera functionality or complete security. Review [release gates](RELEASE_CHECKLIST.md) before publishing.
+For an authorized Shield API HTTPS deployment, run `python verify_deployment.py https://ubix-shield-api-h2b6.onrender.com --wait-seconds 180`. This checks health, headers, synthetic scans and invalid-input redaction; it does not create an account or verify production identity, storage, camera functionality or complete security. Readiness retries are bounded and limited to transient health failures; scan assertions are not retried. The separate **Shield live development smoke** workflow runs on relevant main-branch pushes and can be dispatched manually. It checks the currently served public API; confirm Render's deployed revision separately. Normal push and pull request validation runs all seven jobs, while manual dispatch supports targeted diagnostics. Review [release gates](RELEASE_CHECKLIST.md) before publishing.
 
 ## Deployment
 `compose.yaml` provisions local Docker PostgreSQL, Redis and API containers. Copy `.env.example` to `.env`, choose a strong URL-safe random database password and set `SHIELD_ALLOWED_ORIGINS` to exact trusted web origins, then run `docker compose up --build`. It binds the API to loopback; use a properly configured TLS proxy for external access.
@@ -72,13 +72,13 @@ No blanket guarantee of safety or detection accuracy. No verified reputation ser
 
 ## Build artifacts
 
-Development artifacts for v0.3.3 (build 6), from CI run #15. GitHub reports SHA-256 digests; archive contents have not been independently downloaded and rehashed during this review.
+Development artifacts for v0.3.3 (build 6) from the seven-job passing [CI run #20](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093). GitHub reports SHA-256 digests; archive contents have not been independently downloaded and rehashed during this review.
 
-- [Android development-signed APK and SHA-256](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17267573195)
-- [Windows x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17267592365)
-- [Linux x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17267347903)
-- [Web](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17265799925)
-- [macOS development application](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17268936626)
-- [iOS unsigned device build (not installable)](https://github.com/ubaidhabib0/shield-ai/actions/runs/50389403456/artifacts/17271991283)
+- [Android development-signed APK and SHA-256](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308977773)
+- [Windows x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308796652)
+- [Linux x64](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308602586)
+- [Web](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308776514)
+- [macOS development application](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308887096)
+- [iOS unsigned device build (not installable)](https://github.com/ubaidhabib0/shield-ai/actions/runs/50485214093/artifacts/17308652002)
 
-All six builds completed on the same application source revision. Android, Windows, Linux, web and macOS CI jobs passed; the iOS native test remains a separate open validation gate. The original backend run passed 25 tests and its strict Python dependency audit. A subsequent backend patch redacts validation error inputs; [patch CI](https://github.com/ubaidhabib0/shield-ai/actions/runs/50401185410) passed, and [regression-test CI](https://github.com/ubaidhabib0/shield-ai/actions/runs/50401414858) was queued at review. Deployment of that patch is not yet verified. GitHub Actions artifacts expire according to retention. See [Apple release checklist](APPLE_RELEASE.md) for signing, personal-device testing, and distribution requirements. Desktop binaries are not production-signed; macOS is not notarized. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md).
+The macOS and iOS native smoke tests passed in run #20. The later backend hardening candidate in [CI run #21](https://github.com/ubaidhabib0/shield-ai/actions/runs/50486396071) passed 35 backend tests, including disposable PostgreSQL and Redis integration tests and the strict Python dependency audit; the iOS native test also passed. Run #21 encountered a transient Android build dependency download failure. These are historical results, not verification of subsequent commits. GitHub Actions artifacts expire according to retention. See [Apple release checklist](APPLE_RELEASE.md) for signing, personal-device testing, and distribution requirements. Desktop binaries are not production-signed; macOS is not notarized. A weekly Python dependency audit runs separately; see [SECURITY.md](SECURITY.md).
