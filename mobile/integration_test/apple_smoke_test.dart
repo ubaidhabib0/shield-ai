@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ubix_shield_ai/main.dart';
+import 'package:ubix_shield_ai/server_config.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +13,8 @@ void main() {
     // This test runs in an isolated CI app installation, never on a user account.
     await preferences.setBool('saveHistory', false);
     await preferences.remove('history');
+    await preferences.remove(shieldOriginPreference);
+    await preferences.remove(cloudScansPreference);
     await tester.pumpWidget(const ShieldApp());
     await tester.pumpAndSettle();
 
@@ -24,6 +27,7 @@ void main() {
 
     expect(find.text('Security overview'), findsOneWidget);
     await tapText('Settings');
+    expect(tester.widget<TextField>(find.byKey(const Key('serverUrl'))).controller!.text, officialShieldOrigin);
     final historySwitch = find.widgetWithText(SwitchListTile, 'Save scan history locally');
     expect(tester.widget<SwitchListTile>(historySwitch).value, isFalse);
     await tester.tap(historySwitch);
@@ -31,6 +35,7 @@ void main() {
     expect(tester.widget<SwitchListTile>(historySwitch).value, isTrue);
 
     await tapText('Scanner');
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('cloudUrlScans'))).value, isFalse);
     final urlField = find.widgetWithText(TextField, 'Website URL');
     expect(urlField, findsOneWidget);
     await tester.enterText(urlField, 'https://example.com/private-path?secret=synthetic');

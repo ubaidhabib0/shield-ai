@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'risk.dart';
 import 'tools.dart';
+import 'server_config.dart';
 
 const bg = Color(0xff0b1220);
 const surface = Color(0xff142134);
@@ -41,6 +42,11 @@ class ShieldHome extends StatefulWidget {
 class _ShieldHomeState extends State<ShieldHome> {
   final url = TextEditingController();
   final endpoint = TextEditingController();
+  final endpointDraft = TextEditingController(text: officialShieldOrigin);
+  bool cloudUrlScans = false;
+  bool serverChecking = false;
+  bool settingsLoaded = false;
+  String? serverStatus;
   final List<RiskReport> history = [];
   RiskReport? result;
   String? error;
@@ -56,6 +62,10 @@ class _ShieldHomeState extends State<ShieldHome> {
     if (!mounted) return;
     setState(() {
       prefs = p;
+      endpoint.text = restoredShieldOrigin(p.getString(shieldOriginPreference));
+      endpointDraft.text = endpoint.text;
+      cloudUrlScans = restoredCloudScans(endpoint.text, p.getString(cloudScansPreference));
+      settingsLoaded = true;
       saveHistory = p.getBool('saveHistory') ?? false;
       for (final row in saveHistory ? (p.getStringList('history') ?? <String>[]) : <String>[]) {
         try { history.add(RiskReport.fromJson(jsonDecode(row) as Map<String, dynamic>).forHistory()); } catch (_) {}
@@ -67,6 +77,52 @@ class _ShieldHomeState extends State<ShieldHome> {
     await prefs?.setBool('saveHistory', saveHistory);
     await prefs?.setStringList('history', saveHistory ? history.take(50).map((e) => jsonEncode(e.toJson())).toList() : []);
   }
+  Future<void> setServer(String candidate) async {
+    if (!settingsLoaded || serverChecking || busy) return;
+    try {
+      final origin = normalizeShieldOrigin(candidate);
+      final changed = origin != endpoint.text;
+      setState(() {
+        if (changed) cloudUrlScans = false;
+        endpoint.text = origin;
+        endpointDraft.text = origin;
+        serverStatus = origin.isEmpty ? 'Shield API disabled.' : 'Server saved.';
+      });
+      if (changed) await prefs?.remove(cloudScansPreference);
+      await prefs?.setString(shieldOriginPreference, origin);
+    } on FormatException catch (e) {
+      if (mounted) setState(() => serverStatus = e.message);
+    }
+  }
+  Future<void> setCloudScans(bool enabled) async {
+    if (!settingsLoaded || endpoint.text.isEmpty || busy) return;
+    setState(() => cloudUrlScans = enabled);
+    if (enabled) {
+      await prefs?.setString(cloudScansPreference, endpoint.text);
+    } else {
+      await prefs?.remove(cloudScansPreference);
+    }
+  }
+  Future<void> testServer() async {
+    if (!settingsLoaded || endpoint.text.isEmpty || serverChecking || busy) return;
+    final origin = endpoint.text;
+    setState(() {
+      serverChecking = true;
+      serverStatus = 'Checking server… The free server may need time to wake.';
+    });
+    final client = http.Client();
+    try {
+      await checkShieldHealth(client, origin);
+      if (mounted) setState(() => serverStatus = 'Shield API is reachable.');
+    } on FormatException catch (e) {
+      if (mounted) setState(() => serverStatus = e.message);
+    } catch (_) {
+      if (mounted) setState(() => serverStatus = 'Could not reach Shield API. Local screening still works.');
+    } finally {
+      client.close();
+      if (mounted) setState(() => serverChecking = false);
+    }
+  }
   Future<void> scan() async {
     if (busy) return;
     RiskReport report;
@@ -75,7 +131,7 @@ class _ShieldHomeState extends State<ShieldHome> {
     }
     setState(() { busy = true; error = null; status = null; });
     final server = endpoint.text.trim();
-    if (server.isNotEmpty) {
+    if (cloudUrlScans && server.isNotEmpty) {
       try {
         final uri=apiUri(server,'/api/v1/scan');
         final scanned=Uri.parse(report.url);
@@ -85,6 +141,10 @@ class _ShieldHomeState extends State<ShieldHome> {
         final client=http.Client();
         late http.Response response;
         try {
+          if (server == officialShieldOrigin) {
+            if (mounted) setState(() => status = 'Connecting to Shield API…');
+            await checkShieldHealth(client, server);
+          }
           final request=http.Request('POST',uri)..followRedirects=false
             ..headers['Content-Type']='application/json'
             ..body=jsonEncode({'url':report.url});
@@ -92,6 +152,7 @@ class _ShieldHomeState extends State<ShieldHome> {
         } finally { client.close(); }
         if (response.statusCode != 200) throw Exception('API unavailable');
         report = RiskReport.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+        if (mounted) setState(() => status = 'Shield server scan completed.');
       } catch (_) {
         if (mounted) setState(() => status = 'Server unavailable, invalid, or URL has private fields. Used on-device rules instead.');
       }
@@ -104,7 +165,7 @@ class _ShieldHomeState extends State<ShieldHome> {
     await persist();
   }
   @override
-  void dispose() { url.dispose(); endpoint.dispose(); super.dispose(); }
+  void dispose() { url.dispose(); endpoint.dispose(); endpointDraft.dispose(); super.dispose(); }
 
   Widget panel(Widget child) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
@@ -161,6 +222,13 @@ class _ShieldHomeState extends State<ShieldHome> {
         textInputAction: TextInputAction.search, onSubmitted: (_) => scan(), decoration: const InputDecoration(labelText: 'Website URL', hintText: 'https://example.com', prefixIcon: Icon(Icons.link))),
       if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
       const SizedBox(height: 14),
+      SwitchListTile(
+        key: const Key('cloudUrlScans'),
+        contentPadding: EdgeInsets.zero, value: cloudUrlScans,
+        onChanged: settingsLoaded && endpoint.text.isNotEmpty && !busy ? setCloudScans : null,
+        title: const Text('Use Shield server for URL scans'),
+        subtitle: const Text('Optional: sends eligible URLs to the configured server. Keep private paths local.'),
+      ),
       SizedBox(width: double.infinity, child: FilledButton.icon(
         onPressed: busy ? null : scan, icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.radar),
         label: Text(busy ? 'Analyzing…' : 'Analyze link'), style: FilledButton.styleFrom(minimumSize: const Size(0, 52), foregroundColor: bg, backgroundColor: mint))),
@@ -220,11 +288,24 @@ class _ShieldHomeState extends State<ShieldHome> {
       }, icon: const Icon(Icons.delete_outline), label: const Text('Clear history')),
     ])),
     panel(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Optional API server', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10), const Text('Leave blank for private local scans. Entering a server sends scanned URLs to that server when you analyze a link.', style: TextStyle(color: muted)),
+      const Text('Shield API server', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      Text(endpoint.text.isEmpty ? 'Offline mode' : 'Active server: ${endpoint.text}', style: const TextStyle(color: muted)),
+      const SizedBox(height: 8),
+      const Text('The official API is configured for account and AI features. URL scans stay on-device unless you enable server scanning. Choose a trusted custom server or disable the Shield API for new requests. Existing account operations stay with the signed-in server until you sign out.', style: TextStyle(color: muted)),
       const SizedBox(height: 14),
-      OutlinedButton(onPressed:()=>setState(()=>endpoint.text='https://ubix-shield-api-h2b6.onrender.com'),child:const Text('Use official UBIX server (opt in)')),
-      TextField(controller: endpoint, autocorrect: false, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Server URL', hintText: 'https://your-api.example')),
+      TextField(key: const Key('serverUrl'), controller: endpointDraft,
+        enabled: settingsLoaded && !serverChecking && !busy,
+        autocorrect: false, keyboardType: TextInputType.url,
+        decoration: const InputDecoration(labelText: 'Server URL', hintText: officialShieldOrigin)),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        FilledButton(onPressed: settingsLoaded && !serverChecking && !busy ? () => setServer(endpointDraft.text) : null, child: const Text('Save server')),
+        OutlinedButton(onPressed: settingsLoaded && !serverChecking && !busy ? () => setServer(officialShieldOrigin) : null, child: const Text('Use official UBIX server')),
+        OutlinedButton(onPressed: settingsLoaded && endpoint.text.isNotEmpty && !serverChecking && !busy ? testServer : null, child: Text(serverChecking ? 'Checking…' : 'Check connection')),
+        TextButton(onPressed: settingsLoaded && !serverChecking && !busy ? () => setServer('') : null, child: const Text('Disable Shield server')),
+      ]),
+      if (serverStatus != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(serverStatus!, style: const TextStyle(color: muted))),
     ])),
     panel(const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Privacy and your data', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -233,7 +314,7 @@ class _ShieldHomeState extends State<ShieldHome> {
       SizedBox(height: 8),
       SelectableText('https://github.com/ubaidhabib0/shield-ai/blob/main/PRIVACY.md', style: TextStyle(color: mint)),
     ])),
-    const Text('UBIX Shield AI • Version 0.3.3', style: TextStyle(color: muted)),
+    const Text('UBIX Shield AI • Version 0.3.4', style: TextStyle(color: muted)),
   ]);
   Future<bool?> confirmClear(String title) => showDialog<bool>(context: context, builder: (c) => AlertDialog(
     title: Text(title), content: const Text('This removes saved scans from this device.'),

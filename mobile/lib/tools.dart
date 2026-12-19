@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'risk.dart';
+import 'server_config.dart';
 
 RiskReport analyzeMessage(String message) {
   if (message.trim().isEmpty || message.length > 4000) {
@@ -103,6 +104,11 @@ class _ShieldToolsState extends State<ShieldTools> {
   Future<Map<String,dynamic>> request(String origin, String path, {String method='POST',Map<String,dynamic>? data,String? bearer,bool httpsOnly=false}) async {
     final client = http.Client();
     try {
+      // Only the non-mutating readiness request may retry during a cold start.
+      // Never retry registration, password changes or other POST requests.
+      if (origin.trim() == officialShieldOrigin) {
+        await checkShieldHealth(client, officialShieldOrigin);
+      }
       final req = http.Request(method,apiUri(origin,path,httpsOnly:httpsOnly))
         ..followRedirects = false
         ..headers['Content-Type']='application/json';
@@ -121,7 +127,7 @@ class _ShieldToolsState extends State<ShieldTools> {
     if (busy) return;
     setState(() { busy=true; feedback=null; });
     try { await task(); } catch (e) {
-      if (mounted) setState(() => feedback=e is FormatException ? e.message : 'Request failed. Check server availability.');
+      if (mounted) setState(() => feedback=e is FormatException ? e.message : 'Request failed. Check server availability and try again.');
     } finally { if (mounted) setState(() => busy=false); }
   }
   Future<void> account(bool register) => perform(() async {
@@ -376,7 +382,8 @@ class _ShieldToolsState extends State<ShieldTools> {
         if(token!=null) OutlinedButton(onPressed:busy?null:saveMetadata,child:const Text('Save score to account')),
       ]
     ]),
-    section('Shield account','Set your optional Shield backend server in Settings. Sessions are held only in memory.',[
+    section('Shield account','The official Shield backend is configured by default. Change or disable it in Settings. Sessions are held only in memory.',[
+      if(accountOrigin!=null) Text('Signed-in server: $accountOrigin'),
       if(token==null)...[
         TextField(controller:username,decoration:const InputDecoration(labelText:'Username')),
         TextField(controller:password,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Password (12+ characters)')),
@@ -400,6 +407,7 @@ class _ShieldToolsState extends State<ShieldTools> {
         ]),
         for(final item in remoteHistory) Text('${item['kind']} · ${item['score']}/100 · ${item['signal_count']} signals'),
       ],
+      if(busy) const Text('Connecting or processing… A free server may take a moment to wake.'),
       if(feedback!=null) Text(feedback!),
     ]),
     section('DevGuard AI connection','Sign in directly to the official UBIX DevGuard backend. Your password and 15-minute assessment token are never saved. Shield and DevGuard accounts remain separate.',[

@@ -1,7 +1,7 @@
 name: ubix_shield_ai
 description: UBIX Shield AI - explainable link risk screening.
 publish_to: none
-version: 0.3.3+6
+version: 0.3.4+7
 environment:
   sdk: '>=3.7.0 <4.0.0'
 dependencies:
