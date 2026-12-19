@@ -37,7 +37,7 @@ pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
-Set the Shield server in app Settings to `http://localhost:8000` for web/desktop development. Android emulator development may use `http://10.0.2.2:8000` with Android debug networking configured. Account authentication requires HTTPS for release builds.
+For a custom development backend, save `http://localhost:8000` as the Shield server in app Settings in a debug build for web/desktop development. Android emulator development may use `http://10.0.2.2:8000` with Android debug networking configured. Account authentication requires HTTPS for release builds.
 
 ## Live development deployment
 
@@ -45,8 +45,8 @@ Set the Shield server in app Settings to `http://localhost:8000` for web/desktop
 - [Health endpoint](https://ubix-shield-api-h2b6.onrender.com/health) · [Interactive API documentation](https://ubix-shield-api-h2b6.onrender.com/docs)
 - Render free API and private Redis-compatible cache; dedicated Neon PostgreSQL database.
 - Previously observed live smoke test: URL and message scans, local advice, registration/login, authenticated metadata history create/read/clear, logout and rejected revoked token all passed.
-- To connect the installed native app, enter the API base in Settings → Server URL; leave it blank to keep screening on-device. The hosted web app is https://ubix-shield-web.onrender.com; its exact HTTPS origin is allowed by the API.
-- The hosted API has an optional configured AI-provider integration with fallback to local guidance. The provider receives risk metadata only. A free Render instance can cold-start, so retry after it wakes if the app falls back to offline screening.
+- The official HTTPS Shield API is preconfigured in all new installations from 0.3.4 (build 7). No manual server entry is required for sign-in, registration, recovery and AI explanations. Settings can save a trusted custom origin, restore the official server, check connectivity or disable the Shield API; the selection persists across restarts. URL screening remains on-device by default: enable **Use Shield server for URL scans** in Scanner only if you intend to transmit eligible URLs. Changing the server resets that opt-in. Existing sessions remain bound to the signed-in server until sign-out. Readiness checks send only GET /health; account and scan submissions are not automatically retried. The hosted web app is https://ubix-shield-web.onrender.com; its exact HTTPS origin is allowed by the API.
+- The hosted API has an optional configured AI-provider integration with fallback to local guidance. The provider receives risk metadata only. A free Render instance can cold-start. Explicit official-server requests can wait up to 85 seconds for readiness; local scans work without connectivity. If the service remains unavailable, retry later.
 
 ## Reproducible validation
 
