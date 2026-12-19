@@ -1,10 +1,13 @@
 """Optional authenticated account routes, metadata history and AI explanations."""
 import os
+import hashlib
+import hmac
 import time
 import re
 from threading import Lock
 from collections import OrderedDict
 from fastapi import APIRouter, Request, HTTPException, Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from security import Store
 from message import analyze_message
@@ -49,7 +52,9 @@ def token_from(request:Request):
     return auth[7:]
 def current_user(request:Request):
     limit(request,"session_check",60)
-    uid=store().session(token_from(request))
+    # Reject malformed and service-scoped tokens before opening the account store.
+    token = token_from(request)
+    uid=store().session(token)
     if uid is None: raise HTTPException(401,"Session expired or revoked.")
     return uid
 class Credentials(BaseModel):
@@ -65,6 +70,35 @@ class PhishingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str = Field(min_length=1, max_length=2048, strict=True)
     reputation_consent: StrictBool = False
+
+class ServicePhishingRequest(PhishingRequest):
+    # DevGuard must obtain explicit consent for the cross-service assessment.
+    # Provider disclosure has its own independent, default-off consent.
+    assessment_consent: StrictBool
+
+_devguard_bearer = HTTPBearer(
+    auto_error=False, scheme_name="DevGuardServiceBearer",
+    description="Server-to-server credential scoped to Shield phishing assessment only.",
+)
+
+def require_devguard_service(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_devguard_bearer),
+):
+    """Separate from account sessions: no database access or account identity."""
+    limit(request, "devguard_service_auth", 30)
+    configured = os.getenv("SHIELD_DEVGUARD_SERVICE_TOKEN_SHA256", "")
+    if (os.getenv("SHIELD_DEVGUARD_SERVICE_ENABLED") != "true"
+            or not re.fullmatch(r"[a-f0-9]{64}", configured)):
+        raise HTTPException(503, "Service integration is not configured.")
+    token = credentials.credentials if credentials else ""
+    if not re.fullmatch(r"ubix_dg1_[A-Za-z0-9_-]{43}", token):
+        raise HTTPException(401, "A valid service credential is required.",
+                            headers={"WWW-Authenticate": "Bearer"})
+    digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+    if not hmac.compare_digest(digest, configured):
+        raise HTTPException(401, "A valid service credential is required.",
+                            headers={"WWW-Authenticate": "Bearer"})
 
 class Metadata(BaseModel):
     kind:str=Field(pattern=r"^(url|message)$")
@@ -123,6 +157,19 @@ def message(data:ScanMessage,request:Request):
 def phishing_scan(data: PhishingRequest, request: Request, uid: str = Depends(current_user)):
     """Authenticated, explainable URL assessment; never opens the destination."""
     limit(request, "phishing", 20)
+    return _phishing_assessment(data, request)
+
+@router.post("/service/phishing/scan", dependencies=[Depends(require_devguard_service)])
+def service_phishing_scan(data: ServicePhishingRequest, request: Request):
+    """DevGuard assessment, independent of user sessions and account history."""
+    if not data.assessment_consent:
+        raise HTTPException(403, "Explicit consent for the Shield assessment is required.")
+    # A single service identity has a shared limit, even behind multiple workers/IPs.
+    limit(request, "devguard_service_phishing", 20, shared=True)
+    return _phishing_assessment(data, request)
+
+def _phishing_assessment(data: PhishingRequest, request: Request):
+    """Both entry points use the same detector and third-party daily budget."""
     lookup = None
     if (data.reputation_consent and os.getenv("SHIELD_WEB_RISK_ENABLED") == "true"
             and (key := os.getenv("SHIELD_WEB_RISK_API_KEY", ""))):
