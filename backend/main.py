@@ -36,10 +36,12 @@ class BodyLimit:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
-            body.extend(message.get("body", b""))
-            if len(body) > self.maximum:
+            chunk = message.get("body", b"")
+            # Reject before copying an oversized chunk into the accumulated buffer.
+            if len(chunk) > self.maximum - len(body):
                 await JSONResponse({"detail":"Request too large."}, status_code=413)(scope, receive, send)
                 return
+            body.extend(chunk)
             if not message.get("more_body", False):
                 break
         replayed = False
