@@ -8,7 +8,7 @@ on:
         description: Platform group to validate
         type: choice
         required: true
-        default: primary
+        default: all
         options:
           - primary
           - android
@@ -51,11 +51,10 @@ jobs:
       - name: Audit Python runtime dependencies
         run: pip install pip-audit && pip-audit --strict -r backend/requirements.txt
   flutter:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[backend-ci]')
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' || github.event_name == 'push' && contains(github.event.head_commit.message, '[all-ci]')) && fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"},{"os":"macos-latest","target":"macos"},{"os":"macos-15","target":"ios"}]')) || ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'apple' || github.event_name == 'push' && contains(github.event.head_commit.message, '[apple-ci]')) && fromJSON('[{"os":"macos-latest","target":"macos"},{"os":"macos-15","target":"ios"}]')) || ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'android' || github.event_name == 'push' && contains(github.event.head_commit.message, '[android-ci]')) && fromJSON('[{"os":"ubuntu-latest","target":"apk"}]')) || fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"}]') }}
+        include: ${{ ((github.event_name != 'workflow_dispatch' || inputs.platforms == 'all') && fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"},{"os":"macos-latest","target":"macos"},{"os":"macos-15","target":"ios"}]')) || ((inputs.platforms == 'apple') && fromJSON('[{"os":"macos-latest","target":"macos"},{"os":"macos-15","target":"ios"}]')) || ((inputs.platforms == 'android') && fromJSON('[{"os":"ubuntu-latest","target":"apk"}]')) || fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
