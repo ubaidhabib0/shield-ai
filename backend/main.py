@@ -19,7 +19,13 @@ async def validation_error(_request: Request, exc: RequestValidationError):
     # Validation errors must never echo submitted passwords, recovery codes,
     # URLs, or message text. Keep the 422 status and structured field details.
     detail = [
-        {"type": error["type"], "loc": error["loc"], "msg": "Invalid request data."}
+        {
+            "type": error["type"],
+            # An unknown key can itself contain private data supplied by a client.
+            "loc": (*error["loc"][:-1], "unknown_field")
+            if error["type"] == "extra_forbidden" else error["loc"],
+            "msg": "Invalid request data.",
+        }
         for error in exc.errors()
     ]
     return JSONResponse({"detail": detail}, status_code=422)

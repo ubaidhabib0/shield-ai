@@ -5,9 +5,10 @@ import re
 from threading import Lock
 from collections import OrderedDict
 from fastapi import APIRouter, Request, HTTPException, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from security import Store
 from message import analyze_message
+from phishing import reputation_result, screen_phishing, web_risk_lookup
 
 router=APIRouter(prefix="/api/v1")
 _lock=Lock()
@@ -60,6 +61,11 @@ class RecoverAccount(Credentials):
     recovery_code:str=Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 class ScanMessage(BaseModel):
     text:str=Field(min_length=1,max_length=4000)
+class PhishingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, max_length=2048, strict=True)
+    reputation_consent: StrictBool = False
+
 class Metadata(BaseModel):
     kind:str=Field(pattern=r"^(url|message)$")
     score:int=Field(ge=0,le=100)
@@ -113,6 +119,27 @@ def message(data:ScanMessage,request:Request):
     limit(request)
     try: return analyze_message(data.text)
     except ValueError as exc: raise HTTPException(422,str(exc)) from None
+@router.post("/phishing/scan")
+def phishing_scan(data: PhishingRequest, request: Request, uid: str = Depends(current_user)):
+    """Authenticated, explainable URL assessment; never opens the destination."""
+    limit(request, "phishing", 20)
+    lookup = None
+    if (data.reputation_consent and os.getenv("SHIELD_WEB_RISK_ENABLED") == "true"
+            and (key := os.getenv("SHIELD_WEB_RISK_API_KEY", ""))):
+        def lookup(normalized_url):
+            # Called only after parsing, eligibility checks and explicit consent.
+            # Limit voluntary third-party requests independently of heuristic scans.
+            try:
+                limit(request, "phishing_reputation", 3)
+                limit(request, "phishing_reputation_shared_day", 30, seconds=86400, shared=True)
+            except HTTPException:
+                return reputation_result("unavailable", reason="budget_or_limiter_unavailable")
+            return web_risk_lookup(normalized_url, key)
+    try:
+        return screen_phishing(data.url, reputation_consent=data.reputation_consent, lookup=lookup)
+    except ValueError:
+        raise HTTPException(422, "Enter a valid HTTP or HTTPS URL.") from None
+
 @router.post("/history",status_code=201)
 def save_history(data:Metadata,request:Request,uid:str=Depends(current_user)):
     limit(request,"history",30)
