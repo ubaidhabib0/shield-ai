@@ -37,8 +37,8 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - run: pip install -r backend/requirements-dev.txt
@@ -58,12 +58,12 @@ jobs:
         include: ${{ ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' || github.event_name == 'push' && contains(github.event.head_commit.message, '[all-ci]')) && fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"},{"os":"macos-latest","target":"macos"},{"os":"macos-15","target":"ios"}]')) || ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'apple' || github.event_name == 'push' && contains(github.event.head_commit.message, '[apple-ci]')) && fromJSON('[{"os":"macos-latest","target":"macos"},{"os":"macos-15","target":"ios"}]')) || ((github.event_name == 'workflow_dispatch' && inputs.platforms == 'android' || github.event_name == 'push' && contains(github.event.head_commit.message, '[android-ci]')) && fromJSON('[{"os":"ubuntu-latest","target":"apk"}]')) || fromJSON('[{"os":"ubuntu-latest","target":"web"},{"os":"ubuntu-latest","target":"apk"},{"os":"windows-latest","target":"windows"},{"os":"ubuntu-latest","target":"linux"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           flutter-version: "3.50.3"
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - name: Install Linux build dependencies
@@ -141,7 +141,7 @@ jobs:
           (cd "$(dirname "$apk")" && sha256sum app-release.apk > app-release.apk.sha256)
       - name: Upload Android APK
         if: matrix.target == 'apk'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shield-android-debug-signed-apk
           path: |
@@ -150,7 +150,7 @@ jobs:
           if-no-files-found: error
       - name: Upload web build
         if: matrix.target == 'web'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shield-web
           path: mobile/build/web
@@ -160,14 +160,14 @@ jobs:
         run: tar -czf shield-linux-x64.tar.gz -C mobile/build/linux/x64/release bundle
       - name: Upload Linux bundle
         if: matrix.target == 'linux'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shield-linux-x64
           path: shield-linux-x64.tar.gz
           if-no-files-found: error
       - name: Upload Windows bundle
         if: matrix.target == 'windows'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shield-windows-x64
           path: mobile/build/windows/x64/runner/Release/
@@ -181,7 +181,7 @@ jobs:
           shasum -a 256 -c shield-macos.zip.sha256
       - name: Upload macOS development application
         if: matrix.target == 'macos'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shield-macos-development
           path: |
@@ -197,7 +197,7 @@ jobs:
           shasum -a 256 -c shield-ios-unsigned.zip.sha256
       - name: Upload unsigned iOS build
         if: matrix.target == 'ios'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shield-ios-unsigned-not-installable
           path: |
@@ -291,7 +291,7 @@ jobs:
           PY
       - name: Upload iOS simulator diagnostics
         if: always() && matrix.target == 'ios'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: shield-ios-simulator-diagnostics
           path: ${{ runner.temp }}/shield-ios-diagnostics/
