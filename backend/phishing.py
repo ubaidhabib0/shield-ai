@@ -40,9 +40,9 @@ class ParsedURL:
     address: ipaddress.IPv4Address | ipaddress.IPv6Address | None
 
 
-def parse_phishing_url(raw: str) -> ParsedURL:
+def parse_phishing_url(raw: str, *, max_input_length: int = 2048) -> ParsedURL:
     raw = raw.strip()
-    if (not raw or len(raw) > 2048 or
+    if (not raw or len(raw) > max_input_length or
             any(ch.isspace() or ord(ch) < 33 or ord(ch) == 127 or ch == "\\" for ch in raw)):
         raise ValueError("Enter a valid HTTP or HTTPS URL without whitespace.")
     if "://" not in raw:
@@ -153,7 +153,11 @@ def web_risk_lookup(normalized_url: str, api_key: str) -> dict:
 
 def screen_phishing(raw: str, *, reputation_consent: bool = False, lookup=None) -> dict:
     """DevGuard-compatible findings and verdict; no path/query/credentials in report."""
-    target = parse_phishing_url(raw)
+    return screen_parsed_phishing(parse_phishing_url(raw), reputation_consent=reputation_consent, lookup=lookup)
+
+
+def screen_parsed_phishing(target: ParsedURL, *, reputation_consent: bool = False, lookup=None) -> dict:
+    """Screen a validated target, including flags retained after credential redaction."""
     host = target.host
     findings = []
 

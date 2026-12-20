@@ -1,5 +1,8 @@
 """Optional authenticated account routes, metadata history and AI explanations."""
 import os
+import hmac
+from dataclasses import replace
+from urllib.parse import urlsplit
 import time
 import re
 from threading import Lock
@@ -8,7 +11,7 @@ from fastapi import APIRouter, Request, HTTPException, Depends
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from security import Store
 from message import analyze_message
-from phishing import reputation_result, screen_phishing, web_risk_lookup
+from phishing import parse_phishing_url, reputation_result, screen_phishing, screen_parsed_phishing, web_risk_lookup
 
 router=APIRouter(prefix="/api/v1")
 _lock=Lock()
@@ -66,6 +69,29 @@ class PhishingRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048, strict=True)
     reputation_consent: StrictBool = False
 
+class DevGuardPhishingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # DevGuard may have already percent-encoded a 2,048-character input.
+    url: str = Field(min_length=1, max_length=8192, strict=True)
+    credentials_present: StrictBool = False
+    reputation_consent: StrictBool = False
+
+
+def devguard_service_auth(request: Request):
+    # This credential is intentionally distinct from user sessions. An unset
+    # or malformed configuration disables the integration, never opens it.
+    limit(request, "devguard_service_auth", 60)
+    expected = os.getenv("SHIELD_DEVGUARD_SERVICE_KEY", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", expected):
+        raise HTTPException(503, "DevGuard integration unavailable.")
+    supplied = request.headers.getlist("x-ubix-devguard-key")
+    if (len(supplied) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", supplied[0])
+            or not hmac.compare_digest(supplied[0], expected)):
+        raise HTTPException(401, "A valid service credential is required.")
+    # Only an authenticated caller can consume the shared service budget.
+    limit(request, "devguard_phishing_shared", 30, shared=True)
+
+
 class Metadata(BaseModel):
     kind:str=Field(pattern=r"^(url|message)$")
     score:int=Field(ge=0,le=100)
@@ -119,12 +145,9 @@ def message(data:ScanMessage,request:Request):
     limit(request)
     try: return analyze_message(data.text)
     except ValueError as exc: raise HTTPException(422,str(exc)) from None
-@router.post("/phishing/scan")
-def phishing_scan(data: PhishingRequest, request: Request, uid: str = Depends(current_user)):
-    """Authenticated, explainable URL assessment; never opens the destination."""
-    limit(request, "phishing", 20)
+def phishing_lookup(request: Request, consent: bool):
     lookup = None
-    if (data.reputation_consent and os.getenv("SHIELD_WEB_RISK_ENABLED") == "true"
+    if (consent and os.getenv("SHIELD_WEB_RISK_ENABLED") == "true"
             and (key := os.getenv("SHIELD_WEB_RISK_API_KEY", ""))):
         def lookup(normalized_url):
             # Called only after parsing, eligibility checks and explicit consent.
@@ -135,10 +158,40 @@ def phishing_scan(data: PhishingRequest, request: Request, uid: str = Depends(cu
             except HTTPException:
                 return reputation_result("unavailable", reason="budget_or_limiter_unavailable")
             return web_risk_lookup(normalized_url, key)
+    return lookup
+
+
+@router.post("/phishing/scan")
+def phishing_scan(data: PhishingRequest, request: Request, uid: str = Depends(current_user)):
+    """Authenticated, explainable URL assessment; never opens the destination."""
+    limit(request, "phishing", 20)
     try:
-        return screen_phishing(data.url, reputation_consent=data.reputation_consent, lookup=lookup)
+        return screen_phishing(data.url, reputation_consent=data.reputation_consent,
+                               lookup=phishing_lookup(request, data.reputation_consent))
     except ValueError:
         raise HTTPException(422, "Enter a valid HTTP or HTTPS URL.") from None
+
+
+@router.post("/integrations/devguard/phishing/scan", dependencies=[Depends(devguard_service_auth)])
+def devguard_phishing_scan(data: DevGuardPhishingRequest, request: Request):
+    """Version-one service contract. No user session or history access."""
+    try:
+        target = parse_phishing_url(data.url, max_input_length=8192)
+    except ValueError:
+        raise HTTPException(422, "Enter a valid HTTP or HTTPS URL.") from None
+    # DevGuard must strip user information before forwarding. It may send only
+    # the origin unless explicitly authorized to send the reputation target.
+    parts = urlsplit(target.normalized)
+    if target.credentials or "#" in data.url or (
+        (not data.reputation_consent or data.credentials_present)
+        and (parts.path != "/" or parts.query)
+    ):
+        raise HTTPException(422, "Send a redacted origin or an eligible consented URL.")
+    # Preserve the security indicator without forwarding actual user information.
+    target = replace(target, credentials=data.credentials_present)
+    report = screen_parsed_phishing(target, reputation_consent=data.reputation_consent,
+                                    lookup=phishing_lookup(request, data.reputation_consent))
+    return {"contract_version": 1, **report}
 
 @router.post("/history",status_code=201)
 def save_history(data:Metadata,request:Request,uid:str=Depends(current_user)):

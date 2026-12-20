@@ -4,7 +4,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY main.py service.py security.py message.py phishing.py .
 # Import the packaged application during image build, without network or database calls.
-RUN python -c "from main import app; assert '/api/v1/phishing/scan' in app.openapi()['paths']"
+RUN python -c "from main import app; assert {'/api/v1/phishing/scan', '/api/v1/integrations/devguard/phishing/scan'} <= app.openapi()['paths'].keys()"
 RUN useradd --create-home shield && mkdir -p /var/lib/shield && chown shield:shield /var/lib/shield
 ENV DATABASE_URL=sqlite:////var/lib/shield/dev.sqlite3
 USER shield
