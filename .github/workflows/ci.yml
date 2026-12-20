@@ -235,18 +235,36 @@ jobs:
           mkdir -p "$diagnostics"
           xcodebuild -version | tee "$diagnostics/xcode.txt"
           xcrun simctl list devices available | tee "$diagnostics/devices.txt"
-          device=$(python3 - <<'PY'
-          import json, subprocess, re
-          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
-          for runtime in sorted(devices, key=lambda r: tuple(map(int, re.findall(r"\d+", r))), reverse=True):
-              if ".iOS-" not in runtime:
+          xcrun simctl list devices available -j > "$diagnostics/devices.json"
+          sdk_version=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          echo "$sdk_version" | tee "$diagnostics/sdk-version.txt"
+          # Hosted images can include runtimes from newer Xcode releases. The
+          # latest installed runtime is not necessarily compatible with the
+          # selected Xcode SDK (e.g. SDK 18.5 with runtime 26.2).
+          # Choose a matching SDK major/minor, and fail explicitly if absent.
+          device=$(python3 - "$sdk_version" "$diagnostics/devices.json" <<'PY'
+          import json, pathlib, re, sys
+          sdk, inventory = sys.argv[1:]
+          if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", sdk):
+              raise SystemExit(f"Unexpected iPhone simulator SDK version: {sdk}")
+          sdk_parts = tuple(map(int, sdk.split(".")))
+          devices = json.loads(pathlib.Path(inventory).read_text())["devices"]
+          candidates = []
+          for runtime, entries in devices.items():
+              match = re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)(?:-(\d+))?", runtime)
+              if not match:
                   continue
-              phones = [d for d in devices[runtime] if d.get("isAvailable") and d["name"].startswith("iPhone")]
-              if phones:
-                  print(phones[0]["udid"])
-                  break
-          else:
-              raise SystemExit("No available iPhone simulator")
+              version = tuple(int(part or 0) for part in match.groups())
+              if version[:2] != sdk_parts[:2]:
+                  continue
+              for entry in entries:
+                  if entry.get("isAvailable") and entry.get("name", "").startswith("iPhone") and entry.get("udid"):
+                      candidates.append((version, entry["name"], entry["udid"]))
+          if not candidates:
+              raise SystemExit(f"No available iPhone simulator matching selected SDK {sdk}")
+          # Prefer the latest patch of the matching runtime and stable name/UDID ordering.
+          latest = max(candidate[0] for candidate in candidates)
+          print(min(candidate for candidate in candidates if candidate[0] == latest)[2])
           PY
           )
           test -n "$device"
