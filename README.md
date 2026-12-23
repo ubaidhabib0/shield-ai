@@ -64,6 +64,8 @@ The Render blueprint defines a free web API and a free, private Redis-compatible
 ### API
 - GET /health
 - POST /api/v1/scan — URL heuristic
+- POST /api/v1/phishing/scan — authenticated migrated phishing screen
+- POST /api/v1/integrations/devguard/phishing/scan — [disabled-by-default service contract](DEVGUARD_INTEGRATION.md)
 - POST /api/v1/messages/scan — message heuristic
 - POST /api/v1/auth/register, /login, /logout, /delete-account, /recovery-code, /recover — account/session (deletion requires password and active bearer)
 - GET, POST, DELETE /api/v1/history — metadata only, bearer required
