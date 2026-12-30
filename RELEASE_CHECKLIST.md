@@ -50,3 +50,9 @@ Record device model, OS version, candidate commit/build, date, observed outcome 
 - [ ] Privacy disclosures, store metadata, supported OS versions, versioned release notes and rollback plan.
 
 Never treat a compiled unsigned artifact, a passing simulator test, or a vulnerability scanner result as proof of production readiness. Do not mark an item complete without evidence.
+
+## DevGuard-AI integration evidence — 30 December 2026
+
+The server-only scoped integration contract is already present on Shield main at `8f95a0f022234a4ea5172ade69338a013239efe9`; production DevGuard routing remains a separately reviewed decision. [Shield validation](https://github.com/ubaidhabib0/shield-ai/actions/runs/51438413487) passed seven jobs, including all six platform builds, and [public API smoke](https://github.com/ubaidhabib0/shield-ai/actions/runs/51438413494) succeeded. The subsequent weekly Python audit also passed. DevGuard's [staging API acceptance](https://github.com/ubaidhabib0/devguard-ai-backend/actions/runs/52168853577) and [Flutter live transport](https://github.com/ubaidhabib0/devguard-ai-frontend/actions/runs/52168524250) verified the Shield v1 provider, scoped server authentication, origin-only report history, reputation opt-out and PDF ownership. These are staging results, using synthetic accounts and separate credentials.
+
+Keep the DevGuard production routing flag disabled and retain the independent Shield and DevGuard databases. Before any production cutover, confirm the candidate revisions, private credential rotation, availability and privacy behavior, fallback and operator rollback plan. Do not publish personal credentials, shared service keys or test codes. No actual payments, service account changes or production deployment are part of this evidence update.
